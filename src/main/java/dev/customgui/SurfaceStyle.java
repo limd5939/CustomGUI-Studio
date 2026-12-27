@@ -56,7 +56,7 @@ final class SurfaceStyle {
     }
 
     static boolean eligible(Element e) {
-        return e != null && List.of("button", "slot", "scroll", "quest_slot").contains(e.type);
+        return e != null && List.of("button", "slot", "scroll", "quest_slot", "inventory", "player_model").contains(e.type);
     }
 
     static Paint paint(Element e, boolean hover, boolean pressed, boolean disabled) {

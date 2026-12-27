@@ -17,8 +17,8 @@ import java.util.zip.*;
 // Forge transport, layout validation, content-addressed media transfer and server dispatch.
 final class Sync {
     static final int CHUNK = 24000, MAX = 300 * 1024 * 1024;
-    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "91",
-        "91"::equals, "91"::equals);
+    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "92",
+        "92"::equals, "92"::equals);
 
     record Packet(int kind, String name, int index, int count, byte[] data) {}
 
@@ -83,7 +83,7 @@ final class Sync {
         for (var v : a) {
             var e = v.getAsJsonObject();
             String t = e.get("type").getAsString();
-            if (!List.of("image", "button", "slot", "text", "slider", "scroll", "quest_slot").contains(t))
+            if (!List.of("image", "button", "slot", "text", "slider", "scroll", "quest_slot", "inventory", "player_model").contains(t))
                 throw new IOException("요소 종류 오류");
             if (t.equals("image"))
                 r.add(e.get("value").getAsString());

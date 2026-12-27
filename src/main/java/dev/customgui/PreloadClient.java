@@ -96,7 +96,7 @@ public final class PreloadClient {
     static void notice(String text) {
         var mc = Minecraft.getInstance();
         mc.execute(() -> {
-            if (mc.player != null)
+            if (ClientSync.showProgress())
                 mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal(text), true);
         });
     }

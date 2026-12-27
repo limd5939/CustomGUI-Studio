@@ -204,6 +204,10 @@ public class Studio {
         transient boolean dynamicSelectable = false;
         transient String dynamicContainer = "", dynamicRowId = "";
         String type = "text", value = "Text", command = "", questId = "";
+        String inventoryMode = "main";
+        int inventoryIndex = 0, inventoryColumns = 9, inventoryGap = 2;
+        boolean inventoryCount = true, inventoryTooltip = true, modelFollowMouse = true;
+        int modelYaw = 0, modelPitch = 0, modelScale = 100;
         transient String questTitle = "", questDetail = "", questReward = "", questStatus = "";
         String surfaceStyle = "modern", surfaceColor = "", surfaceBorderColor = "";
         int surfaceRadius = 5, surfaceOpacity = 100;
@@ -501,7 +505,7 @@ public class Studio {
             throw new IOException("잘못된 GUI");
         Set<String> needed = new LinkedHashSet<>();
         for (Element a : l.elements) {
-            if (a == null || a.type == null || !List.of("text", "button", "image", "slot", "slider", "scroll", "quest_slot").contains(a.type) || a.value == null
+            if (a == null || a.type == null || !List.of("text", "button", "image", "slot", "slider", "scroll", "quest_slot", "inventory", "player_model").contains(a.type) || a.value == null
                 || a.w < 1 || a.h < 1 || a.w > 4096 || a.h > 4096)
                 throw new IOException("잘못된 요소");
             if (!a.command.matches("trade:(buy|sell|close|input|add:-?[0-9]{1,4}|set:[0-9]{1,4})"))
@@ -1173,6 +1177,10 @@ public class Studio {
             }, {
                 "기본 아이템", "아이템 표시", "slot"
             }, {
+                "플레이어", "내 인벤토리", "inventory"
+            }, {
+                "플레이어", "플레이어 3D 모델", "player_model"
+            }, {
                 "상점", "상품 슬롯", "shop_slot"
             }, {
                 "퀘스트", "퀘스트 슬롯", "quest_slot"
@@ -1204,7 +1212,7 @@ public class Studio {
                     continue;
                 if (a[2].equals("shop_slot") && (!owner.shopEnabled() || owner.tradeRoot != null))
                     continue;
-                if (owner.tradeRoot != null && a[2].equals("scroll"))
+                if (owner.tradeRoot != null && (a[2].equals("scroll") || PlayerElements.is(a[2])))
                     continue;
                 if (!a[1].toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)) && !a[0].contains(query))
                     continue;
@@ -1248,7 +1256,7 @@ public class Studio {
                 else {
                     String ic = switch (a[2]) {
                         case "text" -> "text";
-                        case "slot", "shop_slot" -> "slot";
+                        case "slot", "shop_slot", "inventory" -> "slot";
                         case "quest_slot" -> "quest";
                         case "png", "gif", "mp4" -> "image";
                         case "button", "toggle", "mute_toggle" -> "button";
@@ -1323,6 +1331,8 @@ public class Studio {
                 e.type = type;
                 e.value = type.equals("slot") ? "minecraft:diamond" : type;
                 SurfaceStyle.newElement(e);
+                if (PlayerElements.is(e))
+                    PlayerElements.defaults(e);
             }
             owner.l.elements.add(e);
             owner.select(e);
@@ -1904,6 +1914,13 @@ public class Studio {
                 propAction("데이터 연결 / 카드 편집", px, w, () -> openBindings(binding, this, e));
             if (QuestSlots.is(e) && AddonClient.state().contains(QuestCatalog.SOURCE))
                 propAction("퀘스트 설정", px, w, () -> AddonTools.editQuestSlot(this, e));
+            if (PlayerElements.is(e))
+                propAction("플레이어 요소 설정", px, w, () -> {
+                    apply();
+                    Properties properties = new Properties(this, e);
+                    properties.tab = 20;
+                    minecraft.setScreen(properties);
+                });
             if (SurfaceStyle.eligible(e)) {
                 propAction("표면 디자인", px, w, () -> openSurface(e, this));
                 propAction("상태 / 툴팁 디자인", px, w, () -> {
@@ -1923,7 +1940,7 @@ public class Studio {
             propHeader("내용", px, w);
             if (propSections.contains("내용")) {
                 propField("이름", e.layerName, px, w, v -> liveChange(() -> e.layerName = v));
-                if (!QuestSlots.is(e) && !e.type.equals("slider") && !ScrollScene.isScroll(e))
+                if (!QuestSlots.is(e) && !e.type.equals("slider") && !ScrollScene.isScroll(e) && !PlayerElements.is(e))
                     propField(e.type.equals("image") ? "파일" : e.type.equals("slot") ? "아이템 ID" : "내용", e.value, px, w, v -> {
                         if (!e.value.equals(v))
                             liveChange(() -> {
@@ -2275,6 +2292,7 @@ public class Studio {
         }
 
         Element questHover, previousTip;
+        net.minecraft.world.item.ItemStack inventoryHover = net.minecraft.world.item.ItemStack.EMPTY;
         int tipX, tipY;
         long tipSince;
 
@@ -4648,7 +4666,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.7.7", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.0", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5387,6 +5405,32 @@ public class Studio {
                             SurfaceRenderer.draw(g, a, x, y, a.w, a.h, hover, pressed, a.runtimeDisabled);
                         styledText(g, font, a, bound == null ? a.value : bound, x, y, a.w, a.h, true, false, bound != null || a.dynamicGenerated);
                     }
+                    case "inventory", "player_model" -> {
+                        double[] pointer = localPoint(a, (mx - bx()) / scale(), (my - by()) / scale(), x, y, a.w, a.h);
+                        if (a.type.equals("inventory")) {
+                            var hovered = PlayerElements.inventory(g, a, x, y, pointer[0], pointer[1], hoverAllowed);
+                            if (preview && !hovered.isEmpty())
+                                inventoryHover = hovered;
+                        } else {
+                            // Axis-aligned clip of all four transformed corners also works in a rotated group.
+                            var matrix = g.pose().last().pose();
+                            var p1 = matrix.transformPosition(new org.joml.Vector3f(x, y, 0));
+                            var p2 = matrix.transformPosition(new org.joml.Vector3f(x + a.w, y, 0));
+                            var p3 = matrix.transformPosition(new org.joml.Vector3f(x, y + a.h, 0));
+                            var p4 = matrix.transformPosition(new org.joml.Vector3f(x + a.w, y + a.h, 0));
+                            int left = (int)Math.floor(Math.min(Math.min(p1.x(), p2.x()), Math.min(p3.x(), p4.x())));
+                            int top = (int)Math.floor(Math.min(Math.min(p1.y(), p2.y()), Math.min(p3.y(), p4.y())));
+                            int right = (int)Math.ceil(Math.max(Math.max(p1.x(), p2.x()), Math.max(p3.x(), p4.x())));
+                            int bottom = (int)Math.ceil(Math.max(Math.max(p1.y(), p2.y()), Math.max(p3.y(), p4.y())));
+                            g.flush();
+                            g.enableScissor(left, top, right, bottom);
+                            try {
+                                PlayerElements.model(g, a, x, y, pointer[0], pointer[1], hoverAllowed);
+                            } finally {
+                                try { g.flush(); } finally { g.disableScissor(); }
+                            }
+                        }
+                    }
                     case "slider" -> drawSlider(g, a, frameElements, x, y, a.w, a.h);
                     case "slot", "quest_slot" -> {
                         boolean hover = hoverAllowed && (!a.dynamicGenerated || a.dynamicSelectable) && rotatedHit(a, (mx - bx()) / scale(),
@@ -5597,6 +5641,7 @@ public class Studio {
 
         protected void renderUi(GuiGraphics g, int mx, int my, float dt) {
             questHover = null;
+            inventoryHover = net.minecraft.world.item.ItemStack.EMPTY;
             int realMx = mx, realMy = my;
             if (!preview && !cleanView && openMenu < 0 && windows.covers(mx, my)) {
                 mx = - 1000;
@@ -5634,7 +5679,10 @@ public class Studio {
             g.pose().popPose();
             if (preview) {
                 renderDynamicNotice(g);
-                renderQuestHover(g, mx, my);
+                if (!inventoryHover.isEmpty())
+                    g.renderTooltip(font, inventoryHover, mx, my);
+                else
+                    renderQuestHover(g, mx, my);
             }
             if (!preview) {
                 drawUserGuides(g);
@@ -5714,6 +5762,15 @@ public class Studio {
                                     try {
                                         g.renderItem(stack(iconSource(a)), ix + 4, y + 6);
                                     } catch (Exception ignored) {}
+                                } else if (a.type.equals("inventory")) {
+                                    for (int row = 0; row < 3; row++)
+                                        for (int col = 0; col < 3; col++)
+                                            g.renderOutline(ix + 5 + col * 5, y + 7 + row * 5, 4, 4, 0xffc2d0df);
+                                } else if (a.type.equals("player_model")) {
+                                    g.renderOutline(ix + 9, y + 5, 6, 6, 0xffc2d0df);
+                                    g.fill(ix + 8, y + 12, ix + 16, y + 18, 0xffc2d0df);
+                                    g.fill(ix + 8, y + 18, ix + 11, y + 22, 0xffc2d0df);
+                                    g.fill(ix + 13, y + 18, ix + 16, y + 22, 0xffc2d0df);
                                 } else if (QuestSlots.is(a)) {
                                     icon(g, "quest", ix + 5, y + 7, 14);
                                 } else if (a.type.equals("text")) {
@@ -5829,7 +5886,7 @@ public class Studio {
             double rx = point[0] - ax, ry = point[1] - ay;
             if (rx < 0 || ry < 0 || rx >= a.w || ry >= a.h)
                 return false;
-            if (a.runtimeDisabled)
+            if (a.runtimeDisabled || PlayerElements.is(a))
                 return true;
             if (QuestSlots.is(a)) {
                 if (parent != null)
@@ -8877,6 +8934,16 @@ public class Studio {
                     draft.w = num("W", 1, 4096);
                     draft.h = num("H", 1, 4096);
                     draft.rotation = ScrollScene.isScroll(a) ? 0 : num("각도", - 180, 180);
+                } else if (tab == 20) {
+                    if (a.type.equals("inventory")) {
+                        draft.inventoryColumns = num("열 개수", 1, 9);
+                        draft.inventoryGap = num("간격", 0, 12);
+                        draft.inventoryIndex = num("슬롯 번호", 0, 40);
+                    } else {
+                        draft.modelScale = num("모델 크기 %", 25, 200);
+                        draft.modelYaw = num("가로 시선", -180, 180);
+                        draft.modelPitch = num("세로 시선", -90, 90);
+                    }
                 } else if (tab == 19) {
                     draft.itemSize = num("아이콘 크기", 1, 128);
                 } else if (tab == 18) {
@@ -9033,7 +9100,7 @@ public class Studio {
             int x = px() + 12, y = py(), w = fw(), half = (w - 6) / 2;
             boolean txt = a.type.equals("text"), button = a.type.equals("button"), image = a.type.equals("image"), animated = image && (draft.value.endsWith(".mp4")
                 || draft.value.endsWith(".gif"));
-            int[] ids = QuestSlots.is(a) ? new int[] {
+            int[] ids = PlayerElements.is(a) ? new int[] {0, 20} : QuestSlots.is(a) ? new int[] {
                 0, 19
             } : ScrollScene.isScroll(a) ? new int[] {
                 0, 18
@@ -9054,7 +9121,7 @@ public class Studio {
             }) : new int[] {
                 0, 1
             };
-            String[] names = QuestSlots.is(a) ? new String[] {
+            String[] names = PlayerElements.is(a) ? new String[] {"기본", "플레이어"} : QuestSlots.is(a) ? new String[] {
                 "기본", "퀘스트"
             } : ScrollScene.isScroll(a) ? new String[] {
                 "기본", "스크롤"
@@ -9107,6 +9174,35 @@ public class Studio {
                 if (!ScrollScene.isScroll(a))
                     field("각도", "" + draft.rotation, x, t + 128, half);
                 btn("잠금: " + (draft.locked ? "ON" : "OFF"), x + half + 6, t + 138, half, () -> toggle(() -> draft.locked = !draft.locked));
+            } else if (tab == 20) {
+                if (a.type.equals("inventory")) {
+                    int mode = PlayerInventoryLayout.MODES.indexOf(PlayerInventoryLayout.mode(draft.inventoryMode));
+                    choice("표시 범위: " + PlayerInventoryLayout.LABELS.get(mode), x, t, w,
+                        PlayerInventoryLayout.LABELS, mode, i -> draft.inventoryMode = PlayerInventoryLayout.MODES.get(i));
+                    field("열 개수", "" + draft.inventoryColumns, x, t + 34, half);
+                    field("간격", "" + draft.inventoryGap, x + half + 6, t + 34, half);
+                    field("슬롯 번호", "" + draft.inventoryIndex, x, t + 66, half);
+                    btn("수량: " + (draft.inventoryCount ? "ON" : "OFF"), x + half + 6, t + 64, half,
+                        () -> toggle(() -> draft.inventoryCount = !draft.inventoryCount));
+                    btn("툴팁: " + (draft.inventoryTooltip ? "ON" : "OFF"), x, t + 92, half,
+                        () -> toggle(() -> draft.inventoryTooltip = !draft.inventoryTooltip));
+                    btn("투명: " + (draft.transparent ? "ON" : "OFF"), x + half + 6, t + 92, half,
+                        () -> toggle(() -> draft.transparent = !draft.transparent));
+                } else {
+                    btn("마우스 시선 추적: " + (draft.modelFollowMouse ? "ON" : "OFF"), x, t, w,
+                        () -> toggle(() -> draft.modelFollowMouse = !draft.modelFollowMouse));
+                    field("모델 크기 %", "" + draft.modelScale, x, t + 34, w);
+                    field("가로 시선", "" + draft.modelYaw, x, t + 66, half);
+                    field("세로 시선", "" + draft.modelPitch, x + half + 6, t + 66, half);
+                    btn("투명 배경: " + (draft.transparent ? "ON" : "OFF"), x, t + 92, w,
+                        () -> toggle(() -> draft.transparent = !draft.transparent));
+                }
+                btn("표면 디자인", x, t + 121, w, () -> {
+                    if (collect()) {
+                        commit();
+                        owner.openSurface(a, owner);
+                    }
+                });
             } else if (tab == 19) {
                 if (AddonClient.state().contains(QuestCatalog.SOURCE))
                     btn("퀘스트 설정 / 연결", x, t, w, () -> {
@@ -9464,6 +9560,7 @@ public class Studio {
             if (!collect())
                 return;
             owner.checkpoint();
+            PlayerElements.copySettings(draft, a);
             a.textGradientEnd = draft.textGradientEnd;
             a.textGradientAngle = draft.textGradientAngle;
             a.textScale = draft.textScale;
@@ -9629,6 +9726,8 @@ public class Studio {
             if (tab == 2 && a.type.equals("text"))
                 g.drawWordWrap(font, Component.literal("영상 정보 변수의 대상 지정: %media_time% 등. 기존 동작은 유지됩니다."), px() + 12, py() + 120,
                     fw(), 0xffaab8c8);
+            if (tab == 20 && a.type.equals("inventory"))
+                g.drawString(font, "읽기 전용 · 슬롯 번호는 한 칸 모드에서 사용", px() + 12, py() + 205, 0xffaab8c8);
             if (tab == 18)
                 g.drawString(font, "0=자동 / 양수=최소 크기 (내용에 맞춰 확장)", px() + 12, py() + 200, 0xffaab8c8);
             if (tab == 16)

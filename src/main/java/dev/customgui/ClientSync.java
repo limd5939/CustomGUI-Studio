@@ -2,13 +2,87 @@ package dev.customgui;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.ChatScreen;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
 
 // Client-side transfer state and dispatch. Screen changes happen on the client thread.
-final class ClientSync {
+@Mod.EventBusSubscriber(modid = "customgui", value = Dist.CLIENT)
+public final class ClientSync {
     static final java.util.concurrent.atomic.AtomicBoolean publishing = new java.util.concurrent.atomic.AtomicBoolean();
     static Sync.Transfer incoming;
     static String requested;
     static int expected;
+    private static long requestSequence;
+    private static GuiPreparation runtimePreparation;
+    private static Object runtimeConnection, runtimePlayer;
+    private static Screen runtimeOrigin;
+    private static long lastActivity;
+    private static String runtimeStatus = "";
+
+    static boolean showProgress() {
+        var player = Minecraft.getInstance().player;
+        return player != null && (player.hasPermissions(2) || player.isCreative());
+    }
+
+    private static boolean runtimeActive() {
+        return runtimePreparation != null || requested != null && expected == 3;
+    }
+
+    private static boolean sameContext() {
+        var mc = Minecraft.getInstance();
+        return mc.player != null && mc.player == runtimePlayer && mc.getConnection() == runtimeConnection
+            && (mc.screen == runtimeOrigin || mc.screen == null && runtimeOrigin instanceof ChatScreen);
+    }
+
+    private static void clearRuntime() {
+        if (expected == 3) {
+            requested = null;
+            if (incoming != null)
+                incoming.close();
+            incoming = null;
+            requestSequence++;
+        }
+        runtimePreparation = null;
+        runtimeOrigin = null;
+        runtimeConnection = null;
+        runtimePlayer = null;
+        runtimeStatus = "";
+    }
+
+    @SubscribeEvent
+    public static void tick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || !runtimeActive())
+            return;
+        var mc = Minecraft.getInstance();
+        if (!sameContext()) {
+            clearRuntime();
+            return;
+        }
+        if (System.nanoTime() - lastActivity > 120_000_000_000L) {
+            clearRuntime();
+            mc.player.displayClientMessage(Component.literal("GUI 준비 시간 초과"), false);
+            return;
+        }
+        if (runtimePreparation == null)
+            return;
+        var preparation = runtimePreparation;
+        if (preparation.advance()) {
+            clearRuntime();
+            mc.setScreen(new Studio.Editor(preparation.name, preparation.layout, true));
+        } else if (preparation.failed) {
+            clearRuntime();
+            mc.player.displayClientMessage(Component.literal(preparation.status), false);
+        } else if (!runtimeStatus.equals(preparation.status)) {
+            runtimeStatus = preparation.status;
+            lastActivity = System.nanoTime();
+            if (showProgress())
+                mc.player.displayClientMessage(Component.literal(runtimeStatus), true);
+        }
+    }
 
     static void edit(String n) {
         request(n, 4, 5);
@@ -23,6 +97,19 @@ final class ClientSync {
     }
 
     static void request(String n, int kind, int reply) {
+        if (runtimeActive()) {
+            if (reply == 3)
+                return;
+            clearRuntime();
+        }
+        final long sequence = ++requestSequence;
+        if (reply == 3) {
+            var mc = Minecraft.getInstance();
+            runtimeConnection = mc.getConnection();
+            runtimePlayer = mc.player;
+            runtimeOrigin = mc.screen;
+            lastActivity = System.nanoTime();
+        }
         requested = n;
         expected = reply;
         if (incoming != null)
@@ -41,7 +128,7 @@ final class ClientSync {
             }
             final byte[] list = data;
             Minecraft.getInstance().execute(() -> {
-                if (n.equals(requested) && expected == reply)
+                if (sequence == requestSequence && n.equals(requested) && expected == reply && (reply != 3 || sameContext()))
                     Sync.NET.sendToServer(new Sync.Packet(kind, n, 0, 0, list));
             });
         });
@@ -190,8 +277,17 @@ final class ClientSync {
             }
             if (p.kind() != expected || !p.name().equals(requested))
                 return;
+            if (p.kind() == 3) {
+                if (!sameContext()) {
+                    clearRuntime();
+                    return;
+                }
+                lastActivity = System.nanoTime();
+            }
             if (p.count() == 0) {
                 requested = null;
+                if (p.kind() == 3)
+                    clearRuntime();
                 if (p.kind() == 5)
                     Minecraft.getInstance().setScreen(new Studio.Editor(p.name(), Studio.load(p.name()), false));
                 else if (p.kind() == 7)
@@ -206,7 +302,7 @@ final class ClientSync {
             if (incoming == null)
                 throw new java.io.IOException("전송 없음");
             boolean complete = incoming.add(p);
-            if (p.kind() != 7 && p.index() % 80 == 0 && Minecraft.getInstance().player != null)
+            if (p.kind() != 7 && p.index() % 80 == 0 && showProgress())
                 Minecraft.getInstance().player.displayClientMessage(Component.literal("GUI 다운로드: " + ((p.index() + 1) * 100 / p.count()) + "%"),
                     true);
             if (complete) {
@@ -221,13 +317,17 @@ final class ClientSync {
                 java.nio.file.Path payload = incoming.path;
                 incoming = null;
                 requested = null;
-                Minecraft.getInstance().setScreen(new MediaLoading(p.name(), p.kind() == 3, payload));
+                if (p.kind() == 3)
+                    runtimePreparation = new GuiPreparation(p.name(), true, payload);
+                else
+                    Minecraft.getInstance().setScreen(new MediaLoading(p.name(), false, payload));
             }
         } catch (Exception e) {
             if (incoming != null)
                 incoming.close();
             incoming = null;
             requested = null;
+            clearRuntime();
             if (Minecraft.getInstance().player != null)
                 Minecraft.getInstance().player.displayClientMessage(Component.literal("CustomGUI: " + e.getMessage()), false);
         }
