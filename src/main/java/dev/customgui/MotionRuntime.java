@@ -1,0 +1,84 @@
+package dev.customgui;
+
+import java.util.IdentityHashMap;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import static dev.customgui.Studio.Element;
+
+/** One per runtime editor. No persisted mutation, server actions, or per-frame texture allocation. */
+final class MotionRuntime {
+    private record Active(ElementMotion.Settings config, ElementMotion.State state) {}
+    private IdentityHashMap<Element, Active> active = new IdentityHashMap<>();
+    private final IdentityHashMap<Element, ElementMotion.Frame> painted = new IdentityHashMap<>();
+    private int page = Integer.MIN_VALUE;
+    private long now;
+    private ElementMotion.Context context;
+
+    static ElementMotion.Context context() {
+        var mc = Minecraft.getInstance();
+        var p = mc.player;
+        if (p == null) return null;
+        String held = p.getMainHandItem().isEmpty() ? "" :
+            net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(p.getMainHandItem().getItem()).toString();
+        return new ElementMotion.Context(mc.gameMode != null && mc.gameMode.getPlayerMode() == net.minecraft.world.level.GameType.SURVIVAL,
+            p.isCreative(), 100.0 * p.getHealth() / Math.max(1, p.getMaxHealth()), held, p.isShiftKeyDown());
+    }
+
+    static boolean configured(Element a) {
+        return ElementMotion.supports(a.type) && a.motion != null && a.motion.active();
+    }
+
+    void begin(int page, List<Element> elements) {
+        if (this.page != page) {
+            active.clear();
+            this.page = page;
+        }
+        painted.clear();
+        now = System.nanoTime() / 1_000_000L;
+        context = null;
+        IdentityHashMap<Element, Active> next = null;
+        for (Element a : elements) {
+            if (!configured(a)) continue;
+            if (next == null) {
+                next = new IdentityHashMap<>();
+                context = context();
+            }
+            Active v = active.get(a);
+            if (v == null) v = new Active(a.motion.sanitized(), new ElementMotion.State());
+            v.state.update(v.config, ElementMotion.allowed(v.config, context), now);
+            next.put(a, v);
+        }
+        if (next == null) active.clear();
+        else active = next;
+    }
+
+    ElementMotion.Frame paint(Element a, int x, int y, double lx, double ly, boolean hoverAllowed, boolean pressed) {
+        Active v = active.get(a);
+        if (v == null) return ElementMotion.Frame.IDENTITY;
+        var base = v.state.base(v.config, now);
+        double cx = x + a.w / 2.0, cy = y + a.h / 2.0;
+        boolean hover = hoverAllowed && !a.runtimeDisabled && base.interactive()
+            && Studio.rotatedHit(a, base.inverseX(lx, cx), base.inverseY(ly, cy), x, y, a.w, a.h);
+        var frame = v.state.frame(v.config, hover, pressed, now);
+        painted.put(a, frame);
+        return frame;
+    }
+
+    /** Click uses last displayed pose, but checks current condition again. */
+    ElementMotion.Frame click(Element a) {
+        if (!configured(a)) return ElementMotion.Frame.IDENTITY;
+        var frame = painted.get(a);
+        if (frame == null || !frame.interactive() || !ElementMotion.allowed(a.motion, context())) return null;
+        return frame;
+    }
+
+    static void transform(GuiGraphics g, ElementMotion.Frame f, double cx, double cy) {
+        if (f.dx() == 0 && f.dy() == 0 && f.scale() == 1) return;
+        g.pose().translate(cx + f.dx(), cy + f.dy(), 0);
+        g.pose().scale((float)f.scale(), (float)f.scale(), 1);
+        g.pose().translate(-cx, -cy, 0);
+    }
+
+    void clear() { active.clear(); painted.clear(); page = Integer.MIN_VALUE; }
+}

@@ -94,3 +94,11 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `PlayerElements` / `PlayerInventoryLayout`: 핫바 클릭 hit-test 및 선택 표시, 간결한 툴팁, 모델 위치/추적 감도.
 - 새 동작 값은 Element에 저장되며 기본값은 이전 동작을 유지한다.
 - 핫바 변경은 로컬 플레이어의 기존 선택 인덱스만 사용하며, 별도 아이템 이동 패킷을 추가하지 않는다.
+
+### 0.9.8.3 요소 연출
+- `ElementMotion`: 저장 설정, 조건 판정, 시간 기반 전환, 역변환 수학. Minecraft 의존 없음.
+- `MotionPanel`: 편집 UI와 입력 검증, 적용/실행 취소 체크포인트.
+- `MotionRuntime`: 화면/페이지별 일시 상태와 실제 그려진 좌표의 클릭 역변환. 텍스처 생성 없음.
+- 기존 JSON에는 선택적 `motion` 필드만 추가. null 또는 기본값은 기능 비활성.
+- 서버 검증 및 API는 별개로 유지. 조건은 사용자 화면의 표현에만 사용.
+- `TESTS/ElementMotionTest.java`로 순수 Java 전환/좌표/조건 회귀 테스트 가능.

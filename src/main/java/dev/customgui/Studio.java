@@ -196,6 +196,7 @@ public class Studio {
     static class Element {
         DesignData.State[] designStates;
         DesignData.Tip tooltipDesign;
+        ElementMotion.Settings motion;
         ArrayList<EventStep> events = new ArrayList<>();
         transient boolean runtimeHidden = false, runtimeDisabled = false, dynamicTemplateHidden = false, dynamicGenerated = false;
         String dynamicSource = "", dynamicTemplate = "";
@@ -2430,6 +2431,15 @@ public class Studio {
             minecraft.setScreen(new ScrollTools(this, v, new ArrayList<>(group)));
         }
 
+        void openMotion() {
+            if (tradeRoot != null || selected == null || !ElementMotion.supports(selected.type)) {
+                status = "이미지 / 텍스트 / 버튼 / 아이템 / 퀘스트 슬롯을 선택하세요";
+                return;
+            }
+            apply();
+            minecraft.setScreen(new MotionPanel(this, selected));
+        }
+
         void openSurface(Element a, Screen parent) {
             if (!SurfaceStyle.eligible(a) || !l.elements.contains(a)) {
                 status = "버튼, 상품 슬롯 또는 스크롤 영역을 선택하세요";
@@ -2892,6 +2902,7 @@ public class Studio {
         final Layout l;
         final boolean preview;
         final RuntimeCanvas runtimeView;
+        final MotionRuntime motionRuntime = new MotionRuntime();
         Element selected;
         EditBox value, command;
         EditBox[] geometry = new EditBox[4];
@@ -4659,7 +4670,7 @@ public class Studio {
                 }), new MenuEntry("툴팁 디자인 관리", "settings", "", () -> {
                     apply();
                     minecraft.setScreen(new DesignWorkspace(this, true));
-                }), new MenuEntry("GUI 배경 효과", "settings", "", () -> {
+                }), new MenuEntry("선택 요소 연출 / 조건", "settings", "", this::openMotion), new MenuEntry("GUI 배경 효과", "settings", "", () -> {
                     apply();
                     minecraft.setScreen(new BackgroundPanel(this));
                 }), new MenuEntry("사용자 캔버스 설정", "settings", "", () -> {
@@ -4697,7 +4708,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.2", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.3", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5410,15 +5421,27 @@ public class Studio {
         }
 
         void paintPageElement(GuiGraphics g, Element a, int x, int y, int mx, int my, List<Element> frameElements, boolean hoverAllowed) {
+            double lx = (mx - bx()) / scale(), ly = (my - by()) / scale();
+            double centerX = x + a.w / 2.0, centerY = y + a.h / 2.0;
+            ElementMotion.Frame motion = ElementMotion.Frame.IDENTITY;
+            if (preview && MotionRuntime.configured(a)) {
+                motion = motionRuntime.paint(a, x, y, lx, ly, hoverAllowed,
+                    org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(), 0) == 1);
+                if (!motion.draw()) return;
+                lx = motion.inverseX(lx, centerX);
+                ly = motion.inverseY(ly, centerY);
+                hoverAllowed &= motion.interactive();
+            }
             String bound = boundValue(a);
-            if (preview && hoverAllowed && (a.tooltipDesign != null || QuestSlots.is(a)) && rotatedHit(a, (mx - bx()) / scale(),
-                (my - by()) / scale(), x, y, a.w, a.h)) {
+            if (preview && hoverAllowed && (a.tooltipDesign != null || QuestSlots.is(a)) && rotatedHit(a, lx,
+                ly, x, y, a.w, a.h)) {
                 questHover = (a.tooltipDesign != null || QuestSlots.is(a)) ? a : null;
-                tipX = (int) Math.round(bx() + x * scale());
-                tipY = (int) Math.round(by() + (y + a.h) * scale());
+                tipX = (int) Math.round(bx() + (centerX + motion.dx() - a.w * motion.scale() / 2) * scale());
+                tipY = (int) Math.round(by() + (centerY + motion.dy() + a.h * motion.scale() / 2) * scale());
             }
             g.pose().pushPose();
             try {
+                MotionRuntime.transform(g, motion, centerX, centerY);
                 rotatePose(g, x, y, a.w, a.h, a.rotation);
                 switch (a.type) {
                     case "image" -> {
@@ -5428,8 +5451,8 @@ public class Studio {
                         }
                     }
                     case "button" -> {
-                        boolean hover = hoverAllowed && (!a.dynamicGenerated || a.dynamicSelectable) && rotatedHit(a, (mx - bx()) / scale(),
-                            (my - by()) / scale(), x, y, a.w, a.h);
+                        boolean hover = hoverAllowed && (!a.dynamicGenerated || a.dynamicSelectable) && rotatedHit(a, lx,
+                            ly, x, y, a.w, a.h);
                         boolean pressed = hover && org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(),
                             0) == 1;
                         if (DesignData.active(a, hover, pressed, a.runtimeDisabled) != null || !drawButtonImage(g, a, frameElements,
@@ -5438,7 +5461,7 @@ public class Studio {
                         styledText(g, font, a, bound == null ? a.value : bound, x, y, a.w, a.h, true, false, bound != null || a.dynamicGenerated);
                     }
                     case "inventory", "player_model" -> {
-                        double[] pointer = localPoint(a, (mx - bx()) / scale(), (my - by()) / scale(), x, y, a.w, a.h);
+                        double[] pointer = localPoint(a, lx, ly, x, y, a.w, a.h);
                         if (a.type.equals("inventory")) {
                             var hovered = PlayerElements.inventory(g, a, x, y, pointer[0], pointer[1], hoverAllowed);
                             if (preview && !hovered.isEmpty()) {
@@ -5467,8 +5490,8 @@ public class Studio {
                     }
                     case "slider" -> drawSlider(g, a, frameElements, x, y, a.w, a.h);
                     case "slot", "quest_slot" -> {
-                        boolean hover = hoverAllowed && (!a.dynamicGenerated || a.dynamicSelectable) && rotatedHit(a, (mx - bx()) / scale(),
-                            (my - by()) / scale(), x, y, a.w, a.h);
+                        boolean hover = hoverAllowed && (!a.dynamicGenerated || a.dynamicSelectable) && rotatedHit(a, lx,
+                            ly, x, y, a.w, a.h);
                         boolean pressed = hover && org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(),
                             0) == 1;
                         SurfaceRenderer.draw(g, a, x, y, a.w, a.h, hover, pressed, a.runtimeDisabled || (preview && QuestSlots.is(a) && parent == null
@@ -5711,9 +5734,10 @@ public class Studio {
             if (!preview && !cleanView && prefs.artboard)
                 EditorTheme.artboard(g, cw(), ch());
             var frameElements = l.elements.stream().filter(this::visible).toList();
-            if (preview)
+            if (preview) {
+                motionRuntime.begin(currentPage, frameElements);
                 paintScrollPage(g, mx, my, frameElements);
-            else
+            } else
                 paintEditorPage(g, mx, my, frameElements);
             g.pose().popPose();
             if (preview) {
@@ -5922,6 +5946,10 @@ public class Studio {
         }
 
         boolean previewAction(Element a, double lx, double ly, int ax, int ay, List<Element> frameElements) {
+            var motion = motionRuntime.click(a);
+            if (motion == null) return false;
+            lx = motion.inverseX(lx, ax + a.w / 2.0);
+            ly = motion.inverseY(ly, ay + a.h / 2.0);
             double[] point = localPoint(a, lx, ly, ax, ay, a.w, a.h);
             double rx = point[0] - ax, ry = point[1] - ay;
             if (rx < 0 || ry < 0 || rx >= a.w || ry >= a.h)
@@ -5970,7 +5998,9 @@ public class Studio {
             if (a.type.equals("text") || a.type.equals("image"))
                 return false;
             if (a.type.equals("button") && a.targetPage != 0) {
-                currentPage = Math.max(1, Math.min(l.pages, a.targetPage == - 1 ? currentPage - 1 : a.targetPage == - 2 ? currentPage + 1 : a.targetPage));
+                int nextPage = Math.max(1, Math.min(l.pages, a.targetPage == - 1 ? currentPage - 1 : a.targetPage == - 2 ? currentPage + 1 : a.targetPage));
+                if (nextPage != currentPage) motionRuntime.clear();
+                currentPage = nextPage;
                 return true;
             }
             if (shopEnabled() && a.type.equals("slot") && (a.buy || a.sell)) {
@@ -9259,6 +9289,12 @@ public class Studio {
             }) : new String[] {
                 "기본", "디자인"
             };
+            if (owner.tradeRoot == null && ElementMotion.supports(a.type)) {
+                ids = java.util.Arrays.copyOf(ids, ids.length + 1);
+                names = java.util.Arrays.copyOf(names, names.length + 1);
+                ids[ids.length - 1] = 22;
+                names[names.length - 1] = "연출";
+            }
             if ((tab == 3 || tab == 4 || tab == 5) && !owner.shopEnabled())
                 tab = 0;
             for (int i = 0; i < ids.length; i++) {
@@ -9318,6 +9354,13 @@ public class Studio {
                     if (collect()) {
                         commit();
                         owner.openSurface(a, owner);
+                    }
+                });
+            } else if (tab == 22) {
+                btn("애니메이션 / 표시 조건 설정", x, t, w, () -> {
+                    if (collect()) {
+                        commit();
+                        minecraft.setScreen(new MotionPanel(owner, a));
                     }
                 });
             } else if (tab == 21) {

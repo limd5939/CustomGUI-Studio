@@ -17,8 +17,8 @@ import java.util.zip.*;
 // Forge transport, layout validation, content-addressed media transfer and server dispatch.
 final class Sync {
     static final int CHUNK = 24000, MAX = 300 * 1024 * 1024;
-    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "94",
-        "94"::equals, "94"::equals);
+    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "95",
+        "95"::equals, "95"::equals);
 
     record Packet(int kind, String name, int index, int count, byte[] data) {}
 
