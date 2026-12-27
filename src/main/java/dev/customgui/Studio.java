@@ -48,9 +48,13 @@ public class Studio {
 
     static void styledText(GuiGraphics g, net.minecraft.client.gui.Font font, Element a, String value, int x, int y, int w,
         int h, boolean button, boolean trade, boolean bounded) {
-        if (a.textOpacity <= 0)
-            return;
-        int alpha = Math.max(4, Math.min(255, a.textOpacity * 255 / 100));
+        styledText(g,font,a,value,x,y,w,h,button,trade,bounded,1);
+    }
+
+    static void styledText(GuiGraphics g, net.minecraft.client.gui.Font font, Element a, String value, int x, int y, int w,
+        int h, boolean button, boolean trade, boolean bounded, double motionOpacity) {
+        int alpha = (int)Math.round((a.textOpacity <= 0 ? 0 : Math.max(4, Math.min(255, a.textOpacity * 255 / 100))) * motionOpacity);
+        if (alpha < 4) return;
         float sy = Math.max(.1f, Math.min(8f, a.textScale / 100f)), sx = sy * Math.max(.1f, Math.min(4f, a.textScaleX / 100f));
         String align = a.textAlign.equals("auto") ? (button ? "center" : "left") : a.textAlign;
         String vertical = a.textVertical.equals("auto") ? (button && (trade || SurfaceStyle.centerButton(a)) ? "center" : "top") : a.textVertical;
@@ -290,6 +294,8 @@ public class Studio {
         String economy = "default";
         boolean confirmExit = false;
         RuntimeCanvas.Settings runtimeCanvas = new RuntimeCanvas.Settings();
+        NoticeStyle notice = new NoticeStyle();
+        ElementMotion.Settings motionPreset;
     }
 
     static void dirs() throws IOException {
@@ -2292,11 +2298,18 @@ public class Studio {
         final DynamicClient dynamicClient = new DynamicClient(this);
         int dynamicAge = 0, dynamicRefreshTicks = 0;
         String dynamicMessage = "";
+        NoticeStyle activeNoticeStyle = new NoticeStyle();
         long dynamicMessageUntil;
 
         void dynamicNotice(String text) {
-            dynamicMessage = text;
-            dynamicMessageUntil = System.nanoTime() + 2_000_000_000L;
+            dynamicNotice("info", text, "", "");
+        }
+
+        void dynamicNotice(String kind, String text, String title, String count) {
+            NoticeStyle style = NoticeStyle.from(l.notice);
+            activeNoticeStyle = style;
+            dynamicMessage = style.format(kind, text, title, count);
+            dynamicMessageUntil = System.nanoTime() + style.duration * 1_000_000L;
         }
 
         void reloadDynamic(boolean demo) {
@@ -2352,17 +2365,7 @@ public class Studio {
         void renderDynamicNotice(GuiGraphics g) {
             if (dynamicMessage.isBlank() || System.nanoTime() >= dynamicMessageUntil)
                 return;
-            String msg = font.plainSubstrByWidth(dynamicMessage, Math.max(1, width - 32));
-            int w = font.width(msg) + 18;
-            int x = (width - w) / 2, y = Math.max(4, height - 32);
-            g.pose().pushPose();
-            try {
-                g.pose().translate(0, 0, 300);
-                EditorTheme.rounded(g, x, y, w, 21, 5, 0xe923303e);
-                g.drawCenteredString(font, msg, width / 2, y + 7, 0xffe2efff);
-            } finally {
-                g.pose().popPose();
-            }
+            NoticeRenderer.draw(g, font, activeNoticeStyle, dynamicMessage, width, height);
         }
 
         int sliderDragX, sliderDragY;
@@ -2878,6 +2881,8 @@ public class Studio {
                         l.confirmExit = a.confirmExit;
                         l.backgrounds = a.backgrounds;
                         l.runtimeCanvas = a.runtimeCanvas == null ? new RuntimeCanvas.Settings() : a.runtimeCanvas;
+                        l.notice = NoticeStyle.from(a.notice);
+                        l.motionPreset = a.motionPreset == null ? null : a.motionPreset.sanitized();
                         currentPage = Math.min(currentPage, l.pages);
                         select(null);
                     } catch (Exception e) {
@@ -3679,6 +3684,8 @@ public class Studio {
             l.confirmExit = a.confirmExit;
             l.backgrounds = a.backgrounds;
             l.runtimeCanvas = a.runtimeCanvas == null ? new RuntimeCanvas.Settings() : a.runtimeCanvas;
+            l.notice = NoticeStyle.from(a.notice);
+            l.motionPreset = a.motionPreset == null ? null : a.motionPreset.sanitized();
             currentPage = Math.min(currentPage, l.pages);
             select(null);
             dirty = true;
@@ -4670,7 +4677,12 @@ public class Studio {
                 }), new MenuEntry("툴팁 디자인 관리", "settings", "", () -> {
                     apply();
                     minecraft.setScreen(new DesignWorkspace(this, true));
-                }), new MenuEntry("선택 요소 연출 / 조건", "settings", "", this::openMotion), new MenuEntry("GUI 배경 효과", "settings", "", () -> {
+                }), new MenuEntry("선택 요소 연출 / 조건", "settings", "", this::openMotion),
+                new MenuEntry("이벤트 알림 설정", "settings", "", () -> {
+                    if (tradeRoot != null) return;
+                    apply();
+                    minecraft.setScreen(new NoticePanel(this));
+                }), new MenuEntry("GUI 배경 효과", "settings", "", () -> {
                     apply();
                     minecraft.setScreen(new BackgroundPanel(this));
                 }), new MenuEntry("사용자 캔버스 설정", "settings", "", () -> {
@@ -4708,7 +4720,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.3", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.4", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5432,6 +5444,9 @@ public class Studio {
                 ly = motion.inverseY(ly, centerY);
                 hoverAllowed &= motion.interactive();
             }
+            // Item models and video use independent render pipelines; they retain geometric motion only.
+            final double fadeOpacity = ("text".equals(a.type) || "button".equals(a.type)
+                || "image".equals(a.type) && !a.value.endsWith(".mp4")) ? motion.opacity() : 1;
             String bound = boundValue(a);
             if (preview && hoverAllowed && (a.tooltipDesign != null || QuestSlots.is(a)) && rotatedHit(a, lx,
                 ly, x, y, a.w, a.h)) {
@@ -5445,9 +5460,9 @@ public class Studio {
                 rotatePose(g, x, y, a.w, a.h, a.rotation);
                 switch (a.type) {
                     case "image" -> {
-                        if (!drawMedia(g, a, x, y, a.w, a.h)) {
-                            g.fill(x, y, x + a.w, y + a.h, 0xff663333);
-                            g.drawString(font, "이미지 오류: " + a.value, x, y, 0xffffff);
+                        if (!MotionPaint.texture(g, fadeOpacity, () -> drawMedia(g, a, x, y, a.w, a.h))) {
+                            g.fill(x, y, x + a.w, y + a.h, MotionPaint.alpha(0xff663333,fadeOpacity));
+                            if(fadeOpacity >= .02) g.drawString(font, "이미지 오류: " + a.value, x, y, MotionPaint.alpha(0xffffffff,fadeOpacity));
                         }
                     }
                     case "button" -> {
@@ -5455,10 +5470,10 @@ public class Studio {
                             ly, x, y, a.w, a.h);
                         boolean pressed = hover && org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(),
                             0) == 1;
-                        if (DesignData.active(a, hover, pressed, a.runtimeDisabled) != null || !drawButtonImage(g, a, frameElements,
-                            hover, pressed, x, y, a.w, a.h))
-                            SurfaceRenderer.draw(g, a, x, y, a.w, a.h, hover, pressed, a.runtimeDisabled);
-                        styledText(g, font, a, bound == null ? a.value : bound, x, y, a.w, a.h, true, false, bound != null || a.dynamicGenerated);
+                        if (DesignData.active(a, hover, pressed, a.runtimeDisabled) != null || !MotionPaint.texture(g, fadeOpacity, () -> drawButtonImage(g, a, frameElements,
+                            hover, pressed, x, y, a.w, a.h)))
+                            SurfaceRenderer.draw(g, a, x, y, a.w, a.h, hover, pressed, a.runtimeDisabled, fadeOpacity);
+                        styledText(g, font, a, bound == null ? a.value : bound, x, y, a.w, a.h, true, false, bound != null || a.dynamicGenerated, fadeOpacity);
                     }
                     case "inventory", "player_model" -> {
                         double[] pointer = localPoint(a, lx, ly, x, y, a.w, a.h);
@@ -5528,7 +5543,7 @@ public class Studio {
                     default -> styledText(g, font, a, bound != null ? bound : a.dynamicGenerated ? a.value : mediaText(a,
                         frameElements).replace("%balance%", balanceText()).replace("%player%", minecraft.player == null ? "" : minecraft.player.getName().getString()).replace("%economy%",
                         l.economy).replace("%page%", "" + currentPage).replace("%maxpage%", "" + l.pages), x, y, a.w, a.h,
-                        false, false, bound != null || a.dynamicGenerated);
+                        false, false, bound != null || a.dynamicGenerated, fadeOpacity);
                 }
                 if (!preview && group.contains(a)) {
                     g.renderOutline(x, y, a.w, a.h, 0xff70c9e8);
@@ -10009,7 +10024,8 @@ public class Studio {
         String status = "수량을 선택하세요";
         EditBox quantity;
         Button buyButton, sellButton;
-        boolean pending;
+        boolean pending, pendingBuy;
+        int pendingCount;
         int ticks;
         long personalRemaining = - 1, globalRemaining = - 1;
 
@@ -10033,6 +10049,11 @@ public class Studio {
 
         int top() {
             return Math.max(4, (height - 248) / 2);
+        }
+
+        void renderTradeNotice(GuiGraphics g) {
+            if (owner.dynamicMessageUntil > System.nanoTime())
+                NoticeRenderer.draw(g,font,owner.activeNoticeStyle,owner.dynamicMessage,width,height);
         }
 
         int template() {
@@ -10113,6 +10134,7 @@ public class Studio {
             if (index < 0)
                 return;
             pending = true;
+            pendingBuy = buy; pendingCount = a.quantity * units();
             status = "서버 처리 중...";
             ClientSync.trade(owner.name, index, buy, units());
         }
@@ -10293,6 +10315,7 @@ public class Studio {
                             - 4096, 4096), uy + SurfaceStyle.limit(t.offsetY, - 4096, 4096), width, height);
                     }
                 }
+                renderTradeNotice(g);
                 return;
             }
             int x = width / 2 - 124, y = top();
@@ -10324,6 +10347,7 @@ public class Studio {
                 sellButton.active = !pending;
             g.drawCenteredString(font, font.plainSubstrByWidth(status, 232), width / 2, y + 227, 0xffdbe5ef);
             super.render(g, mx, my, d);
+            renderTradeNotice(g);
         }
 
         public boolean keyPressed(int key, int scan, int mods) {

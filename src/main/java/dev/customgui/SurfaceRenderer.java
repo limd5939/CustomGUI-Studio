@@ -5,7 +5,11 @@ import static dev.customgui.Studio.Element;
 
 final class SurfaceRenderer {
     static void draw(GuiGraphics g, Element e, int x, int y, int w, int h, boolean hover, boolean pressed, boolean disabled) {
-        if (w <= 0 || h <= 0 || e.transparent)
+        draw(g,e,x,y,w,h,hover,pressed,disabled,1);
+    }
+
+    static void draw(GuiGraphics g, Element e, int x, int y, int w, int h, boolean hover, boolean pressed, boolean disabled, double fade) {
+        if (w <= 0 || h <= 0 || e.transparent || fade <= 0)
             return;
         if ("scroll".equals(e.type) && !e.scrollBackgroundHover) {
             hover = false;
@@ -13,7 +17,7 @@ final class SurfaceRenderer {
         }
         var custom = DesignData.active(e, hover, pressed, disabled);
         if (custom != null) {
-            DesignRenderer.draw(g, custom, x, y, w, h);
+            DesignRenderer.box(g,x,y,w,h,custom.radius,(int)Math.round(custom.opacity*fade),custom.stroke,custom.shadow,custom.color,custom.border,custom.gradient,custom.image);
             return;
         }
         if (e.surfaceOpacity <= 0)
@@ -22,15 +26,15 @@ final class SurfaceRenderer {
             return;
         var p = SurfaceStyle.paint(e, hover, pressed, disabled);
         if (p.legacy()) {
-            g.fill(x, y, x + w, y + h, p.fill());
+            g.fill(x, y, x + w, y + h, MotionPaint.alpha(p.fill(),fade));
             return;
         }
         if (w < 4 || h < 4 || e.surfaceOpacity < 100) {
-            EditorTheme.rounded(g, x, y, w, h, p.radius(), p.fill());
+            EditorTheme.rounded(g, x, y, w, h, p.radius(), MotionPaint.alpha(p.fill(),fade));
             return;
         }
-        EditorTheme.rounded(g, x, y, w, h, p.radius(), p.border());
-        EditorTheme.rounded(g, x + 1, y + 1, w - 2, h - 2, Math.max(0, p.radius() - 1), p.fill());
+        EditorTheme.rounded(g, x, y, w, h, p.radius(), MotionPaint.alpha(p.border(),fade));
+        EditorTheme.rounded(g, x + 1, y + 1, w - 2, h - 2, Math.max(0, p.radius() - 1), MotionPaint.alpha(p.fill(),fade));
     }
 
     static boolean png(GuiGraphics g, String name, int x, int y, int w, int h, int opacity) {

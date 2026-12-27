@@ -267,9 +267,17 @@ public final class ClientSync {
                     if (Double.isFinite(amount))
                         t.owner.balance = amount;
                     if (!status.isEmpty()) {
-                        t.status = status;
-                        t.pending = false;
-                        stock(t.owner.name, t.owner.l.elements.indexOf(t.a));
+                        if (p.index() == 10 && t.pending) {
+                            boolean ok = p.count() == 1;
+                            String kind = ok ? (t.pendingBuy ? "buy" : "sell") : "error";
+                            // The server reply remains authoritative; no inference from translated text.
+                            String title = t.a.value;
+                            try { title = Studio.stack(t.a).getHoverName().getString(); } catch (Exception ignored) {}
+                            t.owner.dynamicNotice(kind, status, title, Integer.toString(t.pendingCount));
+                            t.status = "";
+                            t.pending = false;
+                            stock(t.owner.name, t.owner.l.elements.indexOf(t.a));
+                        } else if (!t.pending) t.status = status;
                     }
                 } else if (screen instanceof Studio.Editor e && e.name.equals(p.name()) && Double.isFinite(amount))
                     e.balance = amount;

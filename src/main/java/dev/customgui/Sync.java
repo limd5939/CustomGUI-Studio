@@ -17,8 +17,8 @@ import java.util.zip.*;
 // Forge transport, layout validation, content-addressed media transfer and server dispatch.
 final class Sync {
     static final int CHUNK = 24000, MAX = 300 * 1024 * 1024;
-    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "95",
-        "95"::equals, "95"::equals);
+    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "96",
+        "96"::equals, "96"::equals);
 
     record Packet(int kind, String name, int index, int count, byte[] data) {}
 
@@ -634,9 +634,9 @@ final class Sync {
         });
     }
 
-    static void reply(ServerPlayer s, String n, double balance, String status) {
+    static void reply(ServerPlayer s, String n, double balance, String status, int requestKind, boolean accepted) {
         String msg = Double.toString(balance) + "\n" + Objects.toString(status, "오류");
-        NET.send(PacketDistributor.PLAYER.with(() -> s), new Packet(9, n, 0, 0, msg.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        NET.send(PacketDistributor.PLAYER.with(() -> s), new Packet(9, n, requestKind, accepted ? 1 : 0, msg.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
     static final Map<UUID, Long> openTimes = new LinkedHashMap<>();
@@ -749,6 +749,7 @@ final class Sync {
                 }
                 ServerEconomy.msg(s, "재고 초기화 완료");
             } else if (p.kind == 8 || p.kind == 10) {
+                boolean completed = false;
                 try {
                     if (p.kind == 8)
                         AddonModules.require(s.getUUID());
@@ -759,11 +760,12 @@ final class Sync {
                         if (DynamicServer.isTemplateElement(l, p.index))
                             throw new IOException("반복 템플릿은 거래할 수 없습니다");
                         ServerEconomy.trade(s, p.name, p.index, p.data.length == 1 && p.data[0] == 1, p.count);
+                        completed = true;
                     }
                     var bank = new ServerEconomy.Bank(s, ServerEconomy.mode(l));
-                    reply(s, p.name, bank.balance(), p.kind == 10 ? "거래 완료" : "");
+                    reply(s, p.name, bank.balance(), p.kind == 10 ? "거래 완료" : "", p.kind, completed);
                 } catch (Exception ex) {
-                    reply(s, p.name, Double.NaN, ex.getMessage());
+                    reply(s, p.name, Double.NaN, completed ? "거래 완료 · 잔액 조회 실패" : ex.getMessage(), p.kind, completed);
                 }
             } else if (p.kind == 1) {
                 if (!s.hasPermissions(2))

@@ -4,9 +4,9 @@ import java.util.List;
 
 /** Persisted options and deterministic, client-independent transition math. */
 final class ElementMotion {
-    static final List<String> EFFECTS = List.of("none", "up", "down", "left", "right", "zoom");
+    static final List<String> EFFECTS = List.of("none", "up", "down", "left", "right", "zoom", "custom", "fade");
     static final List<String> CONDITIONS = List.of("always", "survival", "creative", "low_health", "holding", "sneaking");
-    static final List<String> EFFECT_LABELS = List.of("없음", "아래에서 위로", "위에서 아래로", "오른쪽에서 왼쪽", "왼쪽에서 오른쪽", "확대 등장");
+    static final List<String> EFFECT_LABELS = List.of("없음", "아래에서 위로", "위에서 아래로", "오른쪽에서 왼쪽", "왼쪽에서 오른쪽", "확대 등장", "직접 이동 (X/Y)", "페이드");
     static final List<String> CONDITION_LABELS = List.of("항상 표시", "서바이벌", "크리에이티브", "체력 이하", "주 손 아이템", "웅크리기");
 
     static boolean supports(String type) {
@@ -23,14 +23,19 @@ final class ElementMotion {
     static final class Settings {
         String effect = "none", condition = "always", heldItem = "minecraft:diamond";
         int duration = 280, delay = 0, distance = 24, hover = 100, press = 100, pulse = 0, period = 1200, health = 50;
-        boolean exit = false, invert = false;
+        // 0 preserves the legacy effect-dependent starting scale (zoom 72%, otherwise 100%).
+        int startScale = 0, offsetX = 0, offsetY = 0;
+        boolean fade = false, exit = false, invert = false;
+        int initialScale() { return startScale == 0 ? ("zoom".equals(effect) ? 72 : 100) : clamp(startScale, 10, 250); }
 
         Settings sanitized() {
             Settings s = new Settings();
             s.effect = option(effect, EFFECTS); s.condition = option(condition, CONDITIONS);
             s.heldItem = heldItem == null ? "" : heldItem.substring(0, Math.min(heldItem.length(), 128));
             s.duration = clamp(duration, 50, 2000); s.delay = clamp(delay, 0, 3000);
-            s.distance = clamp(distance, 0, 96); s.hover = clamp(hover, 100, 130);
+            s.distance = clamp(distance, 0, 2048);
+            s.startScale = startScale == 0 ? 0 : clamp(startScale, 10, 250);
+            s.offsetX = clamp(offsetX, -2048, 2048); s.offsetY = clamp(offsetY, -2048, 2048); s.fade = fade; s.hover = clamp(hover, 100, 130);
             s.press = clamp(press, 70, 100); s.pulse = clamp(pulse, 0, 15);
             s.period = clamp(period, 300, 5000); s.health = clamp(health, 1, 100);
             s.exit = exit; s.invert = invert;
@@ -39,7 +44,7 @@ final class ElementMotion {
 
         boolean active() {
             return !"none".equals(option(effect, EFFECTS)) || !"always".equals(option(condition, CONDITIONS))
-                || hover > 100 || press < 100 || pulse > 0;
+                || hover > 100 || press < 100 || pulse > 0 || fade || startScale != 0 && startScale != 100;
         }
     }
 
@@ -59,7 +64,9 @@ final class ElementMotion {
         return s.invert ? !result : result;
     }
 
-    record Frame(double dx, double dy, double scale, boolean draw, boolean interactive) {
+    record Frame(double dx, double dy, double scale, boolean draw, boolean interactive, double opacity) {
+        Frame(double dx,double dy,double scale,boolean draw,boolean interactive){this(dx,dy,scale,draw,interactive,1);}
+
         static final Frame IDENTITY = new Frame(0, 0, 1, true, true);
         double inverseX(double x, double center) { return center + (x - center - dx) / scale; }
         double inverseY(double y, double center) { return center + (y - center - dy) / scale; }
@@ -73,7 +80,7 @@ final class ElementMotion {
         void update(Settings s, boolean show, long now) {
             if (!initialized) {
                 initialized = true; target = show; changed = now;
-                start = value = show && "none".equals(s.effect) ? 1 : 0;
+                start = value = show && !transition(s) ? 1 : 0;
                 delayUntil = now + (show ? s.delay : 0);
             } else if (target != show) {
                 value = progress(s, now);
@@ -83,8 +90,12 @@ final class ElementMotion {
             value = progress(s, now);
         }
 
+        private boolean transition(Settings s) {
+            return !"none".equals(s.effect) || s.fade || s.initialScale() != 100;
+        }
+
         private double progress(Settings s, long now) {
-            if ("none".equals(s.effect) || !target && !s.exit) return target ? 1 : 0;
+            if (!transition(s) || !target && !s.exit) return target ? 1 : 0;
             if (now < delayUntil) return start;
             double to = target ? 1 : 0;
             double travel = Math.abs(to - start);
@@ -94,18 +105,19 @@ final class ElementMotion {
         }
 
         private Frame geometry(Settings s, double reactionScale, long now) {
-            double d = s.distance * (1 - value), x = 0, y = 0, k = 1;
+            double d = s.distance * (1 - value), x = 0, y = 0, k = s.initialScale() / 100.0 + (1 - s.initialScale() / 100.0) * value;
             switch (s.effect) {
                 case "up" -> y = d;
                 case "down" -> y = -d;
                 case "left" -> x = d;
                 case "right" -> x = -d;
-                case "zoom" -> k = .72 + .28 * value;
+                case "custom" -> { x = s.offsetX * (1-value); y = s.offsetY * (1-value); }
                 default -> {}
             }
             if (target && value >= .999999 && s.pulse > 0)
-                k *= 1 + (s.pulse / 100.0) * (.5 - .5 * Math.cos(2 * Math.PI * (Math.floorMod(Math.max(0, now - delayUntil - ("none".equals(s.effect) ? 0 : s.duration)), s.period) / (double)s.period)));
-            return new Frame(x, y, clamp(k * reactionScale, .45, 1.6), value > 0, target && value > 0);
+                k *= 1 + (s.pulse / 100.0) * (.5 - .5 * Math.cos(2 * Math.PI * (Math.floorMod(Math.max(0, now - delayUntil - (transition(s) ? s.duration : 0)), s.period) / (double)s.period)));
+            double alpha = s.fade || "fade".equals(s.effect) ? value : 1;
+            return new Frame(x, y, clamp(k * reactionScale, .07, 3.8), value > 0, target && value > 0 && alpha >= .08, alpha);
         }
 
         Frame base(Settings s, long now) { return geometry(s, 1, now); }

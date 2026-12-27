@@ -47,6 +47,13 @@ public final class ElementMotionTest {
         s = new ElementMotion.Settings(); s.pulse=15; s.period=1000;
         state = new ElementMotion.State(); state.update(s,true,1000);
         close(state.base(s,1000).scale(),1); close(state.base(s,1500).scale(),1.15);
+        s = new ElementMotion.Settings(); s.effect="custom";s.offsetX=-120;s.offsetY=40;s.startScale=50;s.duration=200;s.fade=true;
+        state=new ElementMotion.State();state.update(s,true,1000);state.update(s,true,1100);
+        f=state.base(s,1100);close(f.dx(),-60);close(f.dy(),20);close(f.scale(),.75);close(f.opacity(),.5);
+        close(f.inverseX(100+f.dx()+(125-100)*f.scale(),100),125);
+        s.exit=true;state.update(s,false,1100);check(!state.base(s,1100).interactive());
+        s=new ElementMotion.Settings();s.effect="zoom";check(s.initialScale()==72);s.effect="up";check(s.initialScale()==100);
+        s.startScale=300;s.offsetX=-9000;s.distance=2000;var c2=s.sanitized();check(c2.initialScale()==250&&c2.offsetX==-2048&&c2.distance==2000);
         System.out.println("ElementMotionTest PASS");
     }
 }

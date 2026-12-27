@@ -93,7 +93,10 @@ final class DynamicClient {
             if (p.kind() == 24) {
                 JsonObject j = JsonParser.parseString(new String(p.data(), StandardCharsets.UTF_8)).getAsJsonObject();
                 if (Objects.equals(owner.l.dynamicToken, j.get("token").getAsString()))
-                    owner.dynamicNotice(DynamicListApi.clean(j.get("message").getAsString(), 160));
+                    owner.dynamicNotice(j.has("kind") ? j.get("kind").getAsString() : "info",
+                        DynamicListApi.clean(j.get("message").getAsString(), 160),
+                        j.has("title") ? j.get("title").getAsString() : "",
+                        j.has("count") ? j.get("count").getAsString() : "");
                 return;
             }
             if (p.index() == 0) {
@@ -137,7 +140,7 @@ final class DynamicClient {
             }
         } catch (Exception ex) {
             reset();
-            owner.dynamicNotice("목록 갱신 실패");
+            owner.dynamicNotice("error", "목록 갱신 실패", "", "");
         }
     }
 }

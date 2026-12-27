@@ -189,9 +189,16 @@ final class DynamicServer {
     }
 
     static void notice(ServerPlayer p, String name, String token, String message) {
+        notice(p, name, token, "error", message, "", "");
+    }
+
+    static void notice(ServerPlayer p, String name, String token, String kind, String message, String title, String count) {
         JsonObject o = new JsonObject();
         o.addProperty("token", token);
         o.addProperty("message", DynamicListApi.clean(message, 160));
+        o.addProperty("kind", kind);
+        o.addProperty("title", DynamicListApi.clean(title, 100));
+        o.addProperty("count", count);
         byte[] data = o.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
         Sync.NET.send(net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> p), new Sync.Packet(24, name, 0, 0,
             data));
@@ -352,7 +359,23 @@ final class DynamicServer {
             position(b.quests(), player));
         if (result.accepted() && DynamicListApi.DEMO.equals(b.provider()))
             session.demoSelected.put(values[1], values[2]);
-        notice(player, name, session.token, result.message().isBlank() ? (result.accepted() ? "선택 완료" : "선택 실패") : result.message());
+        String kind = result.accepted() ? "success" : "error";
+        String title = "", count = "";
+        if (ShopCatalog.SOURCE.equals(b.provider())) {
+            for (var product : b.products()) if (product.id().equals(values[2])) {
+                title = product.title(); count = Integer.toString(product.quantity());
+                if (result.accepted()) kind = "sell".equals(product.side()) ? "sell" : "buy";
+                break;
+            }
+        } else if (QuestCatalog.SOURCE.equals(b.provider())) {
+            for (var quest : b.quests()) if (quest.id().equals(values[2])) {
+                title = quest.title(); count = Integer.toString(quest.quantity());
+                if (result.accepted()) kind = "quest";
+                break;
+            }
+        }
+        notice(player, name, session.token, kind,
+            result.message().isBlank() ? (result.accepted() ? "선택 완료" : "선택 실패") : result.message(), title, count);
         if (result.refresh())
             refresh(player, name, session, true);
     }

@@ -102,3 +102,11 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - 기존 JSON에는 선택적 `motion` 필드만 추가. null 또는 기본값은 기능 비활성.
 - 서버 검증 및 API는 별개로 유지. 조건은 사용자 화면의 표현에만 사용.
 - `TESTS/ElementMotionTest.java`로 순수 Java 전환/좌표/조건 회귀 테스트 가능.
+
+### 0.9.8.4 이벤트 알림 및 연출
+- `NoticeStyle`은 GUI별 알림 문구, 표시 위치 및 스타일의 순수 Java 모델.
+- `NoticePanel` / `NoticeRenderer`는 편집과 표시 담당. 결과의 승인 여부를 수정하지 않음.
+- `DynamicServer`가 승인 여부와 종류 및 서버 검증 후 이름/수량을 전달. 코어의 일반 거래 응답은 요청 종류/승인 여부를 별도 필드로 전달.
+- `ElementMotion`은 legacy 거리/확대 기본값 유지, 시작 배율/직접 X/Y 및 알파 보간 추가.
+- `MotionPaint`는 텍스처 상태를 finally에서 복원하고, 표면/텍스트는 명시적으로 알파 조합.
+- 프리셋은 Layout.motionPreset, 알림은 Layout.notice, 적용은 Undo 체크포인트.
