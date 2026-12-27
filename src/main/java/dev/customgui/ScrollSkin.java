@@ -29,6 +29,7 @@ final class ScrollSkin {
         to.scrollTrackOpacity = from.scrollTrackOpacity;
         to.scrollThumbOpacity = from.scrollThumbOpacity;
         to.scrollSmooth = from.scrollSmooth;
+        to.scrollBackgroundHover = from.scrollBackgroundHover;
     }
 
     static void preset(Element e, int i) {

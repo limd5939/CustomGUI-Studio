@@ -215,7 +215,7 @@ public class Studio {
         String scrollBackgroundImage = "", scrollTrackImage = "", scrollThumbImage = "";
         String scrollDirection = "vertical", scrollBars = "auto", scrollTrackColor = "20252D", scrollThumbColor = "839DBA";
         int scrollBarRadius = 3, scrollTrackOpacity = 70, scrollThumbOpacity = 100;
-        boolean scrollSmooth = false;
+        boolean scrollSmooth = false, scrollBackgroundHover = false;
         int scrollContentW = 0, scrollContentH = 0, scrollSpeed = 24, scrollThickness = 6;
         int textScale = 100, textScaleX = 100, textOpacity = 100, textSpacing = 0, textLineGap = 2, textRotation = 0, textPadding = 0;
         String textGradientEnd = "FF96DC";
@@ -285,6 +285,7 @@ public class Studio {
         int canvasW = 0, canvasH = 0, pages = 1;
         String economy = "default";
         boolean confirmExit = false;
+        RuntimeCanvas.Settings runtimeCanvas = new RuntimeCanvas.Settings();
     }
 
     static void dirs() throws IOException {
@@ -566,6 +567,7 @@ public class Studio {
 
     static class UiPrefs {
         boolean floatingDocking = true;
+        boolean selectGroupOnCanvas = false;
         int previewKey = 294;
         int managerKey = 71;
         int size = 80, grid = 8, opacity = 100, volume = 35;
@@ -1907,8 +1909,16 @@ public class Studio {
                 propAction("스크롤 관리 / 편집", px, w, this::openScrollTools);
             else if (!scrollTargets().isEmpty())
                 propAction("스크롤에 넣기", px, w, this::attachSelectionToScroll);
-            if (ScrollScene.isScroll(e))
+            if (ScrollScene.isScroll(e)) {
                 propAction("동적 리스트 / API", px, w, () -> openDynamic(e, this));
+                propAction("배경 호버: " + (e.scrollBackgroundHover ? "ON" : "OFF"), px, w, () -> {
+                    if (!e.locked) {
+                        checkpoint();
+                        e.scrollBackgroundHover = !e.scrollBackgroundHover;
+                        refreshEditorWidgets();
+                    }
+                });
+            }
             Element binding = bindingTargetFor(e);
             if (binding != null)
                 propAction("데이터 연결 / 카드 편집", px, w, () -> openBindings(binding, this, e));
@@ -2854,6 +2864,7 @@ public class Studio {
                         l.economy = a.economy;
                         l.confirmExit = a.confirmExit;
                         l.backgrounds = a.backgrounds;
+                        l.runtimeCanvas = a.runtimeCanvas == null ? new RuntimeCanvas.Settings() : a.runtimeCanvas;
                         currentPage = Math.min(currentPage, l.pages);
                         select(null);
                     } catch (Exception e) {
@@ -2877,6 +2888,7 @@ public class Studio {
         final String name;
         final Layout l;
         final boolean preview;
+        final RuntimeCanvas runtimeView;
         Element selected;
         EditBox value, command;
         EditBox[] geometry = new EditBox[4];
@@ -2895,6 +2907,7 @@ public class Studio {
             name = n;
             this.l = l;
             preview = p;
+            runtimeView = new RuntimeCanvas(l.runtimeCanvas);
             if (migrate)
                 migrateTemplates(l);
             if (p)
@@ -2958,15 +2971,15 @@ public class Studio {
         }
 
         double scale() {
-            return baseScale() * (preview ? 1 : zoom);
+            return baseScale() * (preview ? runtimeView.zoom : zoom);
         }
 
         int bx() {
-            return (int) Math.round((width - cw() * scale()) / 2 + (preview ? 0 : panX));
+            return (int) Math.round((width - cw() * scale()) / 2 + (preview ? runtimeView.x * baseScale() : panX));
         }
 
         int by() {
-            return (int) Math.round((height - ch() * scale()) / 2 + (preview ? 0 : panY));
+            return (int) Math.round((height - ch() * scale()) / 2 + (preview ? runtimeView.y * baseScale() : panY));
         }
 
         int rulerTop() {
@@ -3651,6 +3664,7 @@ public class Studio {
             l.economy = a.economy;
             l.confirmExit = a.confirmExit;
             l.backgrounds = a.backgrounds;
+            l.runtimeCanvas = a.runtimeCanvas == null ? new RuntimeCanvas.Settings() : a.runtimeCanvas;
             currentPage = Math.min(currentPage, l.pages);
             select(null);
             dirty = true;
@@ -3924,6 +3938,12 @@ public class Studio {
 
         List<Element> groupMembers(Element a) {
             return l.elements.stream().filter(e -> e.page == a.page && under(e.layerGroup, a.layerGroup)).toList();
+        }
+
+        List<Element> canvasSelection(Element a) {
+            if (!prefs.selectGroupOnCanvas || hasAltDown() || a.layerGroup == null || a.layerGroup.isBlank())
+                return List.of(a);
+            return groupMembers(a).stream().filter(e -> visible(e) && !e.locked).toList();
         }
 
         void makeLayerGroup() {
@@ -4578,7 +4598,11 @@ public class Studio {
                 }), new MenuEntry("편집기 닫기", "delete", "Esc", this::onClose));
                 case 1 -> List.of(new MenuEntry("실행 취소", "recover", "Ctrl+Z", () -> restore(undo, redo)), new MenuEntry("다시 실행",
                     "recover", "Ctrl+Y", () -> restore(redo, undo)), new MenuEntry("복사", "layers", "Ctrl+C", this::copySelection),
-                    new MenuEntry("붙여넣기", "layers", "Ctrl+V", this::pasteSelection), entry("삭제", "delete", "", "삭제"), entry("맨 앞으로",
+                    new MenuEntry("붙여넣기", "layers", "Ctrl+V", this::pasteSelection),
+                    new MenuEntry("그룹 단위 선택: " + (prefs.selectGroupOnCanvas ? "ON" : "OFF"), "layers", "Alt: 개별", () -> {
+                        prefs.selectGroupOnCanvas = !prefs.selectGroupOnCanvas;
+                        savePrefs();
+                    }), entry("삭제", "delete", "", "삭제"), entry("맨 앞으로",
                     "layers", "", "맨 앞으로"), new MenuEntry("정렬 / 균등 배치", "settings", "", this::openAlignment), new MenuEntry("레이어 관리",
                     "layers", "", () -> {
                     apply();
@@ -4635,6 +4659,10 @@ public class Studio {
                 }), new MenuEntry("GUI 배경 효과", "settings", "", () -> {
                     apply();
                     minecraft.setScreen(new BackgroundPanel(this));
+                }), new MenuEntry("사용자 캔버스 설정", "settings", "", () -> {
+                    if (tradeRoot != null) return;
+                    apply();
+                    minecraft.setScreen(new RuntimeCanvasPanel(this));
                 }), entry("환경 설정", "settings", "", "UI 설정"), entry("경제 방식 변경", "slot", "", "경제"), new MenuEntry("ESC 종료 확인: " + (l.confirmExit ? "ON" : "OFF"),
                     "settings", "", () -> {
                     checkpoint();
@@ -4666,7 +4694,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.0", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.1", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5368,6 +5396,7 @@ public class Studio {
             marquee = false;
             drag = false;
             panning = false;
+            runtimeView.cancel();
             scrollDrag = false;
             cancelLayerDrag();
             releaseTextures();
@@ -5643,6 +5672,10 @@ public class Studio {
             questHover = null;
             inventoryHover = net.minecraft.world.item.ItemStack.EMPTY;
             int realMx = mx, realMy = my;
+            if (preview && (runtimeControlHit(mx, my) || runtimeView.dragButton != -1)) {
+                mx = -100000;
+                my = -100000;
+            }
             if (!preview && !cleanView && openMenu < 0 && windows.covers(mx, my)) {
                 mx = - 1000;
                 my = - 1000;
@@ -5683,6 +5716,7 @@ public class Studio {
                     g.renderTooltip(font, inventoryHover, mx, my);
                 else
                     renderQuestHover(g, mx, my);
+                renderRuntimeControls(g, realMx, realMy);
             }
             if (!preview) {
                 drawUserGuides(g);
@@ -5966,7 +6000,58 @@ public class Studio {
             return false;
         }
 
+        boolean runtimeControlsVisible() {
+            return preview && runtimeView.config.enabled && runtimeView.config.controls;
+        }
+
+        int runtimeControlX() { return Math.max(2, width - 106); }
+        int runtimeControlY() { return Math.max(2, height - 24); }
+
+        boolean runtimeControlHit(double x, double y) {
+            return runtimeControlsVisible() && x >= runtimeControlX() && x < runtimeControlX() + 100
+                && y >= runtimeControlY() && y < runtimeControlY() + 18;
+        }
+
+        void runtimeZoom(double delta, double x, double y) {
+            runtimeView.zoomAt(runtimeView.zoom * Math.pow(1.15, Math.max(-8, Math.min(8, delta))),
+                x, y, baseScale(), width, height, cw(), ch());
+        }
+
+        void renderRuntimeControls(GuiGraphics g, int mx, int my) {
+            if (!runtimeControlsVisible()) return;
+            int x = runtimeControlX(), y = runtimeControlY();
+            EditorTheme.rounded(g, x, y, 100, 18, 5, 0xdd202a35);
+            if (runtimeControlHit(mx, my)) {
+                int offset = mx - x;
+                int start = offset < 23 ? 0 : offset >= 77 ? 77 : 23;
+                int span = start == 23 ? 54 : 23;
+                EditorTheme.rounded(g, x + start, y, span, 18, 4, 0x7752718d);
+            }
+            g.drawCenteredString(font, "−", x + 11, y + 5, runtimeView.config.zoom ? 0xffe4e8ef : 0xff78818d);
+            g.drawCenteredString(font, Math.round(runtimeView.zoom * 100) + "%", x + 50, y + 5, 0xffe4e8ef);
+            g.drawCenteredString(font, "+", x + 89, y + 5, runtimeView.config.zoom ? 0xffe4e8ef : 0xff78818d);
+        }
+
+        boolean runtimePress(double x, double y, int b) {
+            if (runtimeView.dragButton != -1 || sliderDrag != null || scrollScene.isDragging()) return true;
+            if (runtimeControlHit(x, y)) {
+                if (b == 0) {
+                    double offset = x - runtimeControlX();
+                    if (offset < 23) runtimeZoom(-1, width / 2.0, height / 2.0);
+                    else if (offset >= 77) runtimeZoom(1, width / 2.0, height / 2.0);
+                    else runtimeView.reset();
+                }
+                return true;
+            }
+            if (b == 2 && runtimeView.begin(b)) return true;
+            if (b != 0) return false;
+            if (previewClick(x, y)) return true;
+            return runtimeView.config.blankDrag && runtimeView.begin(b);
+        }
+
         public boolean clickUi(double x, double y, int b) {
+            if (preview && runtimeView.config.enabled)
+                return runtimePress(x, y, b);
             if (!preview && !cleanView && openMenu < 0 && layerMenuTarget == null && windows.click(x, y, b))
                 return true;
             windows.blur();
@@ -6143,19 +6228,23 @@ public class Studio {
                     }
                     lastTextClick = a;
                     lastTextTime = now;
+                    var targets = canvasSelection(a);
                     if (hasControlDown()) {
-                        if (group.contains(a)) {
-                            group.remove(a);
+                        if (group.containsAll(targets)) {
+                            group.removeAll(targets);
                             refreshSelection(group.stream().reduce((u, v) -> v).orElse(null));
                         } else {
-                            group.add(a);
+                            group.addAll(targets);
                             refreshSelection(a);
                         }
                         return true;
                     }
-                    if (!group.contains(a))
-                        select(a);
-                    else
+                    if ((prefs.selectGroupOnCanvas && hasAltDown()) || !group.containsAll(targets)) {
+                        activeFolder = "";
+                        group.clear();
+                        group.addAll(targets);
+                        refreshSelection(a);
+                    } else
                         refreshSelection(a);
                     beginTransform(x, y, 0, 0);
                     return true;
@@ -6174,9 +6263,20 @@ public class Studio {
         }
 
         public boolean scrollUi(double x, double y, double delta) {
+            if (preview && runtimeView.config.enabled) {
+                if (runtimeView.dragButton != -1 || sliderDrag != null || scrollScene.isDragging()) return true;
+                if (runtimeView.config.zoom && (hasControlDown() || runtimeControlHit(x, y))) {
+                    runtimeZoom(delta, x, y);
+                    return true;
+                }
+            }
             if (preview && (sliderDrag != null || scrollScene.wheel(l, currentPage, (x - bx()) / scale(), (y - by()) / scale(),
                 delta, hasShiftDown())))
                 return true;
+            if (preview && runtimeView.config.enabled && runtimeView.config.zoom) {
+                runtimeZoom(delta, x, y);
+                return true;
+            }
             if (layerMenuTarget != null) {
                 layerMenuOffset = Math.max(0, Math.min(layerMenuLabels().length - layerMenuRows(), layerMenuOffset + (delta < 0 ? 1 : - 1)));
                 return true;
@@ -6221,6 +6321,8 @@ public class Studio {
         }
 
         public boolean dragUi(double x, double y, int b, double dx, double dy) {
+            if (preview && runtimeView.drag(b, dx, dy, baseScale()))
+                return true;
             if (preview && b == 0 && scrollScene.drag(l, currentPage, (x - bx()) / scale(), (y - by()) / scale()))
                 return true;
             if (windows.drag(x, y, b, dx, dy))
@@ -6280,6 +6382,8 @@ public class Studio {
         }
 
         public boolean releaseUi(double x, double y, int b) {
+            if (preview && runtimeView.release(b))
+                return true;
             if (preview && b == 0 && scrollScene.release())
                 return true;
             if (windows.release(x, y, b))
@@ -6465,6 +6569,11 @@ public class Studio {
         }
 
         public boolean keyPressed(int key, int scan, int mods) {
+            if (preview && runtimeView.config.enabled && key == org.lwjgl.glfw.GLFW.GLFW_KEY_HOME) {
+                if (sliderDrag == null && !scrollScene.isDragging())
+                    runtimeView.reset();
+                return true;
+            }
             if (drag)
                 return true;
             if (preview && key == 295 && (parent == null || prefs.previewKey != 295) && DynamicLayout.hasConfigured(l)) {
@@ -9229,11 +9338,14 @@ public class Studio {
                 field("바 두께", "" + draft.scrollThickness, x + half + 6, t + 66, half);
                 choice("바 표시: " + ScrollAuthoring.bars(draft), x, t + 90, w, List.of("자동", "항상", "숨김"), List.of("auto",
                     "always", "hidden").indexOf(draft.scrollBars), i -> draft.scrollBars = List.of("auto", "always", "hidden").get(i));
-                btn("투명 배경: " + (draft.transparent ? "ON" : "OFF"), x, t + 116, half, () -> toggle(() -> draft.transparent = !draft.transparent));
-                btn("내용 크기 자동", x + half + 6, t + 116, half, () -> {
+                int third = (w - 8) / 3;
+                btn("투명: " + (draft.transparent ? "ON" : "OFF"), x, t + 116, third, () -> toggle(() -> draft.transparent = !draft.transparent));
+                btn("내용 자동", x + third + 4, t + 116, third, () -> {
                     fields.get("내용 W (0:자동)").setValue("0");
                     fields.get("내용 H (0:자동)").setValue("0");
                 });
+                btn("배경 호버: " + (draft.scrollBackgroundHover ? "ON" : "OFF"), x + 2 * (third + 4), t + 116, third,
+                    () -> toggle(() -> draft.scrollBackgroundHover = !draft.scrollBackgroundHover));
             } else if (tab == 1) {
                 field("값", draft.value, x, t, w);
                 if (a.type.equals("slot"))
@@ -9591,6 +9703,7 @@ public class Studio {
                 a.layerGroupName = "";
             }
             a.page = draft.page;
+            a.scrollBackgroundHover = draft.scrollBackgroundHover;
             a.scrollDirection = draft.scrollDirection;
             a.scrollBars = draft.scrollBars;
             a.scrollContentW = draft.scrollContentW;
@@ -9728,8 +9841,7 @@ public class Studio {
                     fw(), 0xffaab8c8);
             if (tab == 20 && a.type.equals("inventory"))
                 g.drawString(font, "읽기 전용 · 슬롯 번호는 한 칸 모드에서 사용", px() + 12, py() + 205, 0xffaab8c8);
-            if (tab == 18)
-                g.drawString(font, "0=자동 / 양수=최소 크기 (내용에 맞춰 확장)", px() + 12, py() + 200, 0xffaab8c8);
+
             if (tab == 16)
                 g.drawString(font, "폰트 예: default / minecraft:uniform", px() + 12, py() + 198, 0xffaab8c8);
             if (tab == 6)

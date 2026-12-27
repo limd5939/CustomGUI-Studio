@@ -80,3 +80,11 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `GuiPreparation.java`: 공통 비동기 디스크 준비 및 클라이언트 리소스 진행.
 - `ClientSync.java`: 런타임 GUI는 임시 Screen 없이 준비 후 전환. 연결 및 화면 변경 시 취소.
 - Forge 네트워크 핸드셰이크 92: 클라이언트와 서버 코어 동일 버전 필요. 애드온 API는 변경하지 않음.
+
+## 0.9.8.1
+
+- `RuntimeCanvas.java`: 사용자 시점 전용 변형, 배율 제한 및 마우스 기준 줌.
+- `RuntimeCanvasPanel.java`: GUI별 카메라 설정. 레이아웃 원본 위치는 변하지 않음.
+- `UiPrefs.selectGroupOnCanvas`: 편집기 사용자 환경설정, 캔버스 클릭 시 그룹 단위 선택.
+- `Element.scrollBackgroundHover`: 스크롤 영역 배경 호버/누름 상태 기본 OFF. 내부 카드 독립.
+- 프로토콜 93, 서버/클라이언트 동일 코어 요구.

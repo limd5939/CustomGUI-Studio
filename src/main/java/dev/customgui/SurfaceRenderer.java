@@ -7,6 +7,10 @@ final class SurfaceRenderer {
     static void draw(GuiGraphics g, Element e, int x, int y, int w, int h, boolean hover, boolean pressed, boolean disabled) {
         if (w <= 0 || h <= 0 || e.transparent)
             return;
+        if ("scroll".equals(e.type) && !e.scrollBackgroundHover) {
+            hover = false;
+            pressed = false;
+        }
         var custom = DesignData.active(e, hover, pressed, disabled);
         if (custom != null) {
             DesignRenderer.draw(g, custom, x, y, w, h);

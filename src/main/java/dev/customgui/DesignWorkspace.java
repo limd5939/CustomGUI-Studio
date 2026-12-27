@@ -25,6 +25,7 @@ final class DesignWorkspace extends ScaledScreen {
         DesignData.copy(source, draft);
         SurfaceStyle.copySurface(source, draft);
         draft.type = source.type;
+        draft.scrollBackgroundHover = true;
         draft.transparent = false;
         scope = target == null ? 1 : 0;
         if (draft.tooltipDesign == null)
