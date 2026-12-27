@@ -207,6 +207,9 @@ public class Studio {
         String inventoryMode = "main";
         int inventoryIndex = 0, inventoryColumns = 9, inventoryGap = 2;
         boolean inventoryCount = true, inventoryTooltip = true, modelFollowMouse = true;
+        boolean inventoryHotbarClick = false, inventorySelectedOutline = false, inventoryCompactTip = false;
+        boolean modelFollowInside = false;
+        int modelOffsetX = 0, modelOffsetY = 0, modelSensitivity = 100;
         int modelYaw = 0, modelPitch = 0, modelScale = 100;
         transient String questTitle = "", questDetail = "", questReward = "", questStatus = "";
         String surfaceStyle = "modern", surfaceColor = "", surfaceBorderColor = "";
@@ -1460,7 +1463,7 @@ public class Studio {
 
     static class StudioButton extends Button {
         String iconName = "", swatch = "";
-        boolean propertyIcon = false, groupHeader = false;
+        boolean propertyIcon = false, groupHeader = false, primaryAction = false;
         int animatedBg;
         long lastFrame, pressedAt;
 
@@ -1489,7 +1492,7 @@ public class Studio {
         public void renderWidget(GuiGraphics g, int mx, int my, float dt) {
             int x = getX(), y = getY(), w = getWidth(), h = getHeight();
             String label = getMessage().getString();
-            int bg = !active ? 0xff25282e : isHoveredOrFocused() ? 0xff41678b : label.startsWith("• ") ? 0xff365e85 : label.endsWith(" ON") ? 0xff285b46 : label.endsWith(" OFF") ? 0xff44383d : 0xff343941;
+            int bg = !active ? 0xff25282e : isHoveredOrFocused() ? 0xff41678b : (primaryAction || label.startsWith("• ")) ? 0xff365e85 : label.endsWith(" ON") ? 0xff285b46 : label.endsWith(" OFF") ? 0xff44383d : 0xff343941;
             long now = System.nanoTime();
             if (active && prefs.animations && now - pressedAt < 90000000L)
                 bg = 0xff294967;
@@ -2301,7 +2304,7 @@ public class Studio {
             dynamicAge = 0;
         }
 
-        Element questHover, previousTip;
+        Element questHover, previousTip, inventoryHoverElement;
         net.minecraft.world.item.ItemStack inventoryHover = net.minecraft.world.item.ItemStack.EMPTY;
         int tipX, tipY;
         long tipSince;
@@ -2848,7 +2851,7 @@ public class Studio {
                 status = "임시 저장본 없음";
                 return;
             }
-            minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+            minecraft.setScreen(new StudioConfirm(ok -> {
                 if (ok)
                     try {
                         Layout a = G.fromJson(Files.readString(p), Layout.class);
@@ -2871,7 +2874,7 @@ public class Studio {
                         status = "복구 실패";
                     }
                 minecraft.setScreen(this);
-            }, Component.literal("임시 저장 복구"), Component.literal("현재 편집 내용을 임시 저장본으로 교체할까요?")));
+            }, Component.literal("임시 저장 복구"), Component.literal("현재 편집 내용을 임시 저장본으로 교체할까요?\n복구 후 Ctrl+Z로 이전 작업을 되돌릴 수 있습니다."), "임시 저장 복구", "현재 작업 유지"));
         }
 
         String balanceText() {
@@ -3839,7 +3842,7 @@ public class Studio {
             if (f == null)
                 return;
             apply();
-            minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+            minecraft.setScreen(new StudioConfirm(ok -> {
                 if (ok) {
                     checkpoint();
                     l.elements.removeIf(e -> ScrollScene.isScroll(e) && e.page == f.page && Objects.equals(e.layerGroup,
@@ -4694,7 +4697,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.1", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.2", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -4939,7 +4942,7 @@ public class Studio {
                     return;
                 apply();
                 int deleted = currentPage;
-                minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+                minecraft.setScreen(new StudioConfirm(ok -> {
                     if (ok) {
                         checkpoint();
                         l.elements.removeIf(a -> a.page == deleted);
@@ -5126,7 +5129,7 @@ public class Studio {
                     return;
                 apply();
                 int deleted = currentPage;
-                minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+                minecraft.setScreen(new StudioConfirm(ok -> {
                     if (ok) {
                         checkpoint();
                         l.elements.removeIf(a -> a.page == deleted);
@@ -5438,8 +5441,10 @@ public class Studio {
                         double[] pointer = localPoint(a, (mx - bx()) / scale(), (my - by()) / scale(), x, y, a.w, a.h);
                         if (a.type.equals("inventory")) {
                             var hovered = PlayerElements.inventory(g, a, x, y, pointer[0], pointer[1], hoverAllowed);
-                            if (preview && !hovered.isEmpty())
+                            if (preview && !hovered.isEmpty()) {
                                 inventoryHover = hovered;
+                                inventoryHoverElement = a;
+                            }
                         } else {
                             // Axis-aligned clip of all four transformed corners also works in a rotated group.
                             var matrix = g.pose().last().pose();
@@ -5671,6 +5676,7 @@ public class Studio {
         protected void renderUi(GuiGraphics g, int mx, int my, float dt) {
             questHover = null;
             inventoryHover = net.minecraft.world.item.ItemStack.EMPTY;
+            inventoryHoverElement = null;
             int realMx = mx, realMy = my;
             if (preview && (runtimeControlHit(mx, my) || runtimeView.dragButton != -1)) {
                 mx = -100000;
@@ -5713,7 +5719,7 @@ public class Studio {
             if (preview) {
                 renderDynamicNotice(g);
                 if (!inventoryHover.isEmpty())
-                    g.renderTooltip(font, inventoryHover, mx, my);
+                    PlayerElements.tooltip(g, font, inventoryHover, inventoryHoverElement, mx, my, width, height);
                 else
                     renderQuestHover(g, mx, my);
                 renderRuntimeControls(g, realMx, realMy);
@@ -5920,8 +5926,21 @@ public class Studio {
             double rx = point[0] - ax, ry = point[1] - ay;
             if (rx < 0 || ry < 0 || rx >= a.w || ry >= a.h)
                 return false;
-            if (a.runtimeDisabled || PlayerElements.is(a))
+            if (a.runtimeDisabled)
                 return true;
+            if (PlayerElements.is(a)) {
+                if ("inventory".equals(a.type) && a.inventoryHotbarClick && minecraft.player != null && !minecraft.player.isSpectator()) {
+                    int slot = PlayerInventoryLayout.hotbarAt(a.inventoryMode, a.inventoryIndex, ax, ay, a.w, a.h,
+                        a.inventoryColumns, a.inventoryGap, point[0], point[1]);
+                    if (slot >= 0) {
+                        if (parent == null && tradeRoot == null)
+                            minecraft.player.getInventory().selected = slot;
+                        else
+                            dynamicNotice("미리보기 · 핫바 선택 " + (slot + 1));
+                    }
+                }
+                return true;
+            }
             if (QuestSlots.is(a)) {
                 if (parent != null)
                     dynamicNotice("미리보기 · 실제 보상 없음");
@@ -6512,7 +6531,7 @@ public class Studio {
             if (!preview) {
                 apply();
                 if (dirty) {
-                    minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+                    minecraft.setScreen(new StudioConfirm(ok -> {
                         if (ok) {
                             persist();
                             if (dirty) {
@@ -6522,7 +6541,7 @@ public class Studio {
                             minecraft.setScreen(null);
                         } else
                             minecraft.setScreen(this);
-                    }, Component.literal("저장하시겠습니까?"), Component.literal("취소하면 편집기로 돌아갑니다.")));
+                    }, Component.literal("변경사항 저장"), Component.literal("현재 GUI를 저장하고 편집기를 닫습니다.\n취소하면 현재 작업을 유지한 채 편집기로 돌아갑니다."), "저장하고 닫기", "계속 편집"));
                     return;
                 }
             }
@@ -6537,7 +6556,7 @@ public class Studio {
                     status = "잠긴 요소를 먼저 해제하세요";
                     return;
                 }
-                minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+                minecraft.setScreen(new StudioConfirm(ok -> {
                     if (ok) {
                         checkpoint();
                         l.elements.removeAll(targets);
@@ -6554,7 +6573,7 @@ public class Studio {
             var targets = group.stream().filter(a -> !a.locked).toList();
             if (targets.isEmpty())
                 return;
-            minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+            minecraft.setScreen(new StudioConfirm(ok -> {
                 if (ok) {
                     checkpoint();
                     l.elements.removeAll(targets);
@@ -6677,32 +6696,15 @@ public class Studio {
         }
     }
 
-    static class ExitConfirm extends net.minecraft.client.gui.screens.ConfirmScreen {
-        final Screen previous;
-
+    static class ExitConfirm extends StudioConfirm {
         ExitConfirm(Screen previous, Runnable close) {
             super(ok -> {
                 if (ok)
                     close.run();
                 else
-                    net.minecraft.client.Minecraft.getInstance().setScreen(previous);
-            }, Component.literal("GUI를 종료하시겠습니까?"), Component.literal("종료하면 현재 재생이 중단됩니다."), Component.literal("종료하기"),
-                Component.literal("계속 이용"));
-            this.previous = previous;
-        }
-
-        @Override
-        public void onClose() {
-            net.minecraft.client.Minecraft.getInstance().setScreen(previous);
-        }
-
-        @Override
-        public boolean keyPressed(int key, int scan, int mods) {
-            if (key == 256) {
-                onClose();
-                return true;
-            }
-            return super.keyPressed(key, scan, mods);
+                    Minecraft.getInstance().setScreen(previous);
+            }, Component.literal("GUI를 종료하시겠습니까?"), Component.literal("종료하면 현재 재생이 중단됩니다."),
+                "종료하기", "계속 이용");
         }
     }
 
@@ -9053,6 +9055,12 @@ public class Studio {
                         draft.modelYaw = num("가로 시선", -180, 180);
                         draft.modelPitch = num("세로 시선", -90, 90);
                     }
+                } else if (tab == 21) {
+                    if ("player_model".equals(a.type)) {
+                        draft.modelOffsetX = num("가로 위치 %", -100, 100);
+                        draft.modelOffsetY = num("세로 위치 %", -100, 100);
+                        draft.modelSensitivity = num("추적 감도 %", 0, 200);
+                    }
                 } else if (tab == 19) {
                     draft.itemSize = num("아이콘 크기", 1, 128);
                 } else if (tab == 18) {
@@ -9209,7 +9217,7 @@ public class Studio {
             int x = px() + 12, y = py(), w = fw(), half = (w - 6) / 2;
             boolean txt = a.type.equals("text"), button = a.type.equals("button"), image = a.type.equals("image"), animated = image && (draft.value.endsWith(".mp4")
                 || draft.value.endsWith(".gif"));
-            int[] ids = PlayerElements.is(a) ? new int[] {0, 20} : QuestSlots.is(a) ? new int[] {
+            int[] ids = PlayerElements.is(a) ? new int[] {0, 20, 21} : QuestSlots.is(a) ? new int[] {
                 0, 19
             } : ScrollScene.isScroll(a) ? new int[] {
                 0, 18
@@ -9230,7 +9238,7 @@ public class Studio {
             }) : new int[] {
                 0, 1
             };
-            String[] names = PlayerElements.is(a) ? new String[] {"기본", "플레이어"} : QuestSlots.is(a) ? new String[] {
+            String[] names = PlayerElements.is(a) ? new String[] {"기본", "플레이어", "동작"} : QuestSlots.is(a) ? new String[] {
                 "기본", "퀘스트"
             } : ScrollScene.isScroll(a) ? new String[] {
                 "기본", "스크롤"
@@ -9312,6 +9320,26 @@ public class Studio {
                         owner.openSurface(a, owner);
                     }
                 });
+            } else if (tab == 21) {
+                if ("inventory".equals(a.type)) {
+                    btn("핫바 클릭 선택: " + (draft.inventoryHotbarClick ? "ON" : "OFF"), x, t, w,
+                        () -> toggle(() -> draft.inventoryHotbarClick = !draft.inventoryHotbarClick));
+                    btn("선택 슬롯 강조: " + (draft.inventorySelectedOutline ? "ON" : "OFF"), x, t + 25, w,
+                        () -> toggle(() -> draft.inventorySelectedOutline = !draft.inventorySelectedOutline));
+                    btn("툴팁: " + (draft.inventoryCompactTip ? "스튜디오" : "기존 방식"), x, t + 50, w,
+                        () -> toggle(() -> draft.inventoryCompactTip = !draft.inventoryCompactTip));
+                } else {
+                    btn("추적 범위: " + (draft.modelFollowInside ? "모델 내부" : "전체 GUI"), x, t, w,
+                        () -> toggle(() -> draft.modelFollowInside = !draft.modelFollowInside));
+                    field("가로 위치 %", "" + draft.modelOffsetX, x, t + 34, half);
+                    field("세로 위치 %", "" + draft.modelOffsetY, x + half + 6, t + 34, half);
+                    field("추적 감도 %", "" + draft.modelSensitivity, x, t + 68, w);
+                    btn("위치 / 감도 초기화", x, t + 100, w, () -> toggle(() -> {
+                        draft.modelOffsetX = 0;
+                        draft.modelOffsetY = 0;
+                        draft.modelSensitivity = 100;
+                    }));
+                }
             } else if (tab == 19) {
                 if (AddonClient.state().contains(QuestCatalog.SOURCE))
                     btn("퀘스트 설정 / 연결", x, t, w, () -> {
@@ -9642,7 +9670,7 @@ public class Studio {
                 return;
             }
             int id = draft.savedTradePage;
-            minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+            minecraft.setScreen(new StudioConfirm(ok -> {
                 if (ok) {
                     owner.checkpoint();
                     owner.l.elements.removeIf(e -> e.page == id);
@@ -9799,7 +9827,7 @@ public class Studio {
                 status = "먼저 상품을 저장하세요";
                 return;
             }
-            minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+            minecraft.setScreen(new StudioConfirm(ok -> {
                 if (ok)
                     ClientSync.resetStock(owner.name, a.stockId, mode);
                 minecraft.setScreen(this);
@@ -9840,8 +9868,11 @@ public class Studio {
                 g.drawWordWrap(font, Component.literal("영상 정보 변수의 대상 지정: %media_time% 등. 기존 동작은 유지됩니다."), px() + 12, py() + 120,
                     fw(), 0xffaab8c8);
             if (tab == 20 && a.type.equals("inventory"))
-                g.drawString(font, "읽기 전용 · 슬롯 번호는 한 칸 모드에서 사용", px() + 12, py() + 205, 0xffaab8c8);
+                g.drawString(font, "슬롯 번호는 한 칸 모드에서 사용", px() + 12, py() + 205, 0xffaab8c8);
 
+            if (tab == 21 && a.type.equals("inventory")) {
+                g.drawWordWrap(font, Component.literal("핫바만 선택 가능 · 아이템 이동 없음\n스튜디오 툴팁은 기본 아이템 정보 표시"), px() + 12, py() + 148, fw(), 0xffaab8c8);
+            }
             if (tab == 16)
                 g.drawString(font, "폰트 예: default / minecraft:uniform", px() + 12, py() + 198, 0xffaab8c8);
             if (tab == 6)
@@ -9874,7 +9905,7 @@ public class Studio {
                 int y = 35 + i * 23;
                 addRenderableWidget(studioButton(Component.literal(n), b -> ClientSync.edit(n), x, y, 170, 20));
                 addRenderableWidget(studioButton(Component.literal("열기"), b -> ClientSync.open(n), x + 175, y, 60, 20));
-                addRenderableWidget(studioButton(Component.literal("삭제"), b -> minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+                addRenderableWidget(studioButton(Component.literal("삭제"), b -> minecraft.setScreen(new StudioConfirm(ok -> {
                     minecraft.setScreen(this);
                     if (ok)
                         ClientSync.delete(n);

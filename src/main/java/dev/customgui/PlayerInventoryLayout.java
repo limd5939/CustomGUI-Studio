@@ -44,6 +44,19 @@ final class PlayerInventoryLayout {
         }
     }
 
+    /** Returns only selectable vanilla hotbar indexes, never storage/armor/offhand. */
+    static int hotbarAt(String mode, int singleIndex, int x, int y, int w, int h, int columns, int gap,
+                        double mx, double my) {
+        int count = count(mode);
+        Grid grid = grid(x, y, w, h, count, columns, gap);
+        if (grid.size() < 2) return -1;
+        for (int i = 0; i < count; i++) {
+            int slot = slot(mode, i, singleIndex);
+            if (slot >= 0 && slot < 9 && grid.hit(i, mx, my)) return slot;
+        }
+        return -1;
+    }
+
     static Grid grid(int x, int y, int w, int h, int count, int columns, int gap) {
         int cols = clamp(columns, 1, Math.min(9, count));
         int rows = (count + cols - 1) / cols;

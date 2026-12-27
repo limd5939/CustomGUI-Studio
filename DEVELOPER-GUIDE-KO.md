@@ -88,3 +88,9 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `UiPrefs.selectGroupOnCanvas`: 편집기 사용자 환경설정, 캔버스 클릭 시 그룹 단위 선택.
 - `Element.scrollBackgroundHover`: 스크롤 영역 배경 호버/누름 상태 기본 OFF. 내부 카드 독립.
 - 프로토콜 93, 서버/클라이언트 동일 코어 요구.
+
+## 0.9.8.2
+- `StudioConfirm`: ScaledScreen 기반 공통 모달. 결과 콜백은 한 번만 실행하며 ESC는 취소.
+- `PlayerElements` / `PlayerInventoryLayout`: 핫바 클릭 hit-test 및 선택 표시, 간결한 툴팁, 모델 위치/추적 감도.
+- 새 동작 값은 Element에 저장되며 기본값은 이전 동작을 유지한다.
+- 핫바 변경은 로컬 플레이어의 기존 선택 인덱스만 사용하며, 별도 아이템 이동 패킷을 추가하지 않는다.

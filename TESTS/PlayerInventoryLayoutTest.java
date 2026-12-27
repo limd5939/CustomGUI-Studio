@@ -32,6 +32,29 @@ public final class PlayerInventoryLayoutTest {
                             check(grid.hit(i, grid.cellX(i), grid.cellY(i)));
                         }
                     }
+        var hotbar = PlayerInventoryLayout.grid(10, 20, 180, 20, 9, 9, 2);
+        for (int i = 0; i < 9; i++) {
+            check(PlayerInventoryLayout.hotbarAt("hotbar", 0, 10, 20, 180, 20, 9, 2,
+                hotbar.cellX(i), hotbar.cellY(i)) == i);
+        }
+        check(PlayerInventoryLayout.hotbarAt("hotbar", 0, 10, 20, 180, 20, 9, 2,
+            hotbar.cellX(0) + hotbar.size(), hotbar.cellY(0)) == -1);
+        var full = PlayerInventoryLayout.grid(10, 20, 180, 80, 36, 9, 2);
+        for (int i = 0; i < 36; i++) {
+            check(PlayerInventoryLayout.hotbarAt("all", 0, 10, 20, 180, 80, 9, 2,
+                full.cellX(i), full.cellY(i)) == (i < 27 ? -1 : i - 27));
+        }
+        for (String mode : new String[]{"main", "armor", "offhand"}) {
+            int count = PlayerInventoryLayout.count(mode);
+            var grid = PlayerInventoryLayout.grid(10, 20, 180, 80, count, 9, 2);
+            for (int i = 0; i < count; i++)
+                check(PlayerInventoryLayout.hotbarAt(mode, 0, 10, 20, 180, 80, 9, 2,
+                    grid.cellX(i), grid.cellY(i)) == -1);
+        }
+        var one = PlayerInventoryLayout.grid(0, 0, 20, 20, 1, 1, 0);
+        check(PlayerInventoryLayout.hotbarAt("single", 4, 0, 0, 20, 20, 1, 0, one.x(), one.y()) == 4);
+        check(PlayerInventoryLayout.hotbarAt("single", 40, 0, 0, 20, 20, 1, 0, one.x(), one.y()) == -1);
+        check(PlayerInventoryLayout.hotbarAt("single", 4, 0, 0, 1, 1, 1, 0, 0, 0) == -1);
         System.out.println("PlayerInventoryLayout: PASS");
     }
 }

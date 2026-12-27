@@ -203,7 +203,7 @@ final class ShopEditor extends ScaledScreen {
         btn("삭제", x + 2 * (third + 4), y + 175, third, () -> {
             if (original == null)
                 return;
-            minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+            minecraft.setScreen(new StudioConfirm(ok -> {
                 if (ok)
                     remove();
                 minecraft.setScreen(this);

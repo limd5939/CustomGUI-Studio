@@ -366,7 +366,7 @@ final class QuestEditor extends ScaledScreen {
         });
         btn("삭제", x + 2 * (third + 4), y + 174, third, () -> {
             if (original != null)
-                minecraft.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok -> {
+                minecraft.setScreen(new StudioConfirm(ok -> {
                     minecraft.setScreen(this);
                     if (ok)
                         remove();
