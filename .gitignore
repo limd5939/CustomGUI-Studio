@@ -1,0 +1,31 @@
+# Gradle / build
+.gradle/
+build/
+**/build/
+run/
+runs/
+out/
+OUTPUT/*.jar
+!OUTPUT/CustomGUI-Shop-0.3.0.jar
+!OUTPUT/CustomGUI-Quest-0.5.0.jar
+build-log.txt
+*.log
+# IDE
+.idea/
+.vscode/
+*.iml
+.classpath
+.project
+.settings/
+# Runtime, local data and credentials
+config/
+logs/
+crash-reports/
+.env
+.env.*
+*.jks
+*.keystore
+local.properties
+# OS
+.DS_Store
+Thumbs.db

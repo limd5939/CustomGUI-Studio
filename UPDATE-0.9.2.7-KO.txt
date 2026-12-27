@@ -1,0 +1,5 @@
+개인 테스트판: local-ffmpeg 폴더에 제공한 ffmpeg.exe를 복사하고 BUILD.bat 실행.
+Windows x64에서 기존 ffmpeg/ffmpeg.exe가 없으면 내장 파일을 SHA-256 확인 후 자동 추출.
+다른 FFmpeg 빌드는 해시가 달라 자동 추출되지 않음.
+서버 전송 캐시 및 사전 다운로드는 이번 판에서 미구현. 전체 Forge 빌드 미검증.
+제공 바이너리에는 GPL/version3 빌드 표시가 있어 재배포 전 라이선스와 대응 소스 확인 필요.

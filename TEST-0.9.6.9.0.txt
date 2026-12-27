@@ -1,0 +1,8 @@
+Java 17 source parsing: PASS 42 files.
+Standalone Java 17-target model compilation: PASS 21 files.
+Binding data tests: PASS (field discovery, collision, expression, samples, F5/runtime isolation).
+Regression: dynamic model, click API, Bukkit classloader bridge, 10042 scroll checks,
+44 authoring checks, 13 mock editor integration checks, 22 appearance checks: PASS.
+Existing Bukkit addon JARs unchanged from 0.9.6.8.0 (SHA-256 matched).
+Full Forge build attempted; Gradle distribution download failed with Network is unreachable.
+Live Minecraft/Mohist UI and server verification not performed in this environment.

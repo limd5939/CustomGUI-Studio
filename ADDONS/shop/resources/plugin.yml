@@ -1,0 +1,9 @@
+name: CustomGUIShopDemo
+version: '0.3.0'
+main: dev.customgui.addon.shop.ShopAddon
+api-version: '1.20'
+description: CustomGUI Shop capability - GUI-owned shop and slot transaction authorization
+permissions:
+  cguishopdemo.use:
+    description: Use CustomGUI shop
+    default: true

@@ -1,0 +1,2 @@
+v0.9.3.2 UI test
+Searchable modal selection: media action, target, quality, FPS, priority, page destination. PNG picker for five button image slots. Other cycle controls unchanged. Full Forge build not verified.

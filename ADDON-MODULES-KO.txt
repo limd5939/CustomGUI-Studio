@@ -1,0 +1,22 @@
+CustomGUI Studio v0.9.7.7 애드온 모듈 구조
+
+- 기본 도구: 이미지·텍스트·버튼·삭제·요소 설정·임시 복구.
+- Bukkit 서비스 또는 Forge API에 등록된 외부 소스를 서버에서 자동 발견.
+- cgui_shop:catalog는 활성 플러그인의 명시적인 supportsSlotShop 및 authorizeSlotShop 계약 필요.
+- 등록 누락/비활성/중복/구버전은 슬롯 거래 거부. 실제 거래, 재고 조회 및 초기화, 잔액 조회에도 적용.
+- 클라이언트별 연결 상태 분리, 5초 단위 갱신 및 서버 요청 제한.
+- 게임 내 일반 아이템 표시와 거래 활성 상품은 분리.
+- 상점 도구는 기존 슬롯 거래 및 새 목록형 상점 둘 다 제작 가능.
+- 퀘스트/외부 소스는 고유 네임스페이스 단위로 도구를 생성. 추가 설치 개수가 많거나 좁은 화면은 애드온 선택 버튼에 모음.
+- 퀘스트/범용 API 도구는 현재 자동 연결, 반복 카드 생성·편집, 전체 API 적용을 제공.
+- 퀘스트 작성기는 GUI 소유의 납품/보상 데이터로 직접 편집 가능. 좌표 도달 및 NPC 상호작용도 지원하며 순차 퀘스트는 후속 단계.
+- 기존 아이템, 레이아웃, 상품, 거래창 및 저장 포맷 보존. 기존 상품의 데이터는 설치 해제 시에도 남음.
+- 단, 기존 슬롯 구매/판매, 내부/Vault 및 재고 엔진 구현은 Forge 코어에 남겨 호환성을 유지함. 0.3.0 플러그인 승인 없이 실행 불가.
+- 목록형 상점과 슬롯형 상점의 가격 단위 및 재고 형식은 아직 통합하지 않음.
+
+개발자: ADDONS/SDK/CustomGUI-Bukkit-Bridge-API-1.2.0.jar
+새 플러그인이 DynamicListProvider 서비스에 키를 등록하면 해당 네임스페이스 도구 자동 노출.
+상점 전용 활성화는 cgui_shop:catalog + core_shop_v1 + supportsSlotShop + authorizeSlotShop.
+supportsSlotShop은 설치 상태, authorizeSlotShop은 플레이어별 요청 권한 확인. 서버 메인 스레드에서 호출됨.
+퀘스트 관리 활성화: cgui_quest:catalog + core_quest_v4. configuredRows/configuredClick에 GUI 소유 퀘스트 정의 전달. Quest 0.5.0 필요. NPC 정의는 kind=npc, itemId=minecraft:name_tag, quantity=1, npcName, npcUuid (선택).
+SDK JAR 자체는 설치용 플러그인이 아닙니다.

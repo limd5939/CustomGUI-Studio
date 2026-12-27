@@ -1,0 +1,1 @@
+v0.9.4.4.1: drawTextRun의 중복 지역 변수 c를 cosAngle로 변경. 기존 기능 및 네트워크 프로토콜 유지. 전체 Forge 빌드 미검증.

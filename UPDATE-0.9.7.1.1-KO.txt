@@ -1,0 +1,10 @@
+CustomGUI Studio v0.9.7.1.1 — Compile Fix
+
+사용자 빌드 로그에서 확인된 두 오류 수정:
+AddonTools.java 24, 44행 — java.util.Properties와 Studio.Properties 사이 이름 충돌.
+java.util.* 불필요 import 제거, 두 생성자 호출을 Studio.Properties로 명시.
+애드온 기능, 데이터 구조, 네트워크 프로토콜(86)은 이전 버전과 동일.
+서버/클라이언트 코어 JAR만 동일 버전으로 교체.
+상점 플러그인 0.3.0 및 퀘스트 데모 0.1.0은 변경 없음.
+BUILD.bat 실행 후 OUTPUT/customgui-0.9.7.1.1.jar 생성 확인.
+실제 Forge 전체 빌드는 사용자 환경에서 확인 필요.

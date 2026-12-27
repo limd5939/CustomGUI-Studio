@@ -1,0 +1,7 @@
+v0.5.1 서버 거래 실험판
+클라이언트와 서버에 동일 JAR 설치. 서버에 config/customgui/layouts 및 textures를 관리자만 복사하고 클라이언트에도 동일 파일 유지. 자동 동기화 미구현. 서버에 등록된 모든 활성 상품은 명령으로 직접 거래 가능하므로 공개 상품만 배치할 것. 편집기 미리보기는 저장된 서버 상품을 거래하므로 테스트 주의.
+경제 버튼: default/internal/vault/auto 순환 후 저장. 서버 파일이 최종 기준. economy.json 기본 internal, initialBalance 10000. auto는 Vault 미탐지 시 자체 잔액 사용; 운영 서버는 vault 명시 권장. Vault/EssentialsX는 Mohist에서 별도 설치 필요. 순수 Forge에서는 internal 사용.
+/cguieconomy balance : 기본 경제 잔액
+/cguieconomy give|take|set <player> <amount> : 관리자 전용 자체 잔액 관리
+ZIP 가져오기 시 거래 비활성화 및 명령 제거는 안전을 위해 유지. 검토 후 관리자 활성화.
+실시간 잔액 GUI, 자동 동기화, 콘솔 버튼, 권한별 상점, 요청 중복 방지 및 장애 복구는 미구현. Vault 반사 호출은 실제 Mohist 테스트 필요. 기존 월드 플레이어 데이터 백업 필수. 기존 잔액 키 유지 및 사망 복제 추가. 이미 유실된 잔액은 복원 불가.

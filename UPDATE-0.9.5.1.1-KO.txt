@@ -1,0 +1,1 @@
+폰트 라이브러리 컴파일 오류 수정: Editor 내부 갱신 메서드를 통해 protected rebuildWidgets 호출. 기존 기능 유지. Forge 전체 빌드 및 인게임 테스트 미실시.

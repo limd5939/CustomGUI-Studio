@@ -1,0 +1,6 @@
+v0.9.3.3 partial volume test
+버튼 상세 > 미디어: 음소거/해제/전환, 볼륨 증가/감소/지정. 볼륨 %는 0~100.
+실시간 PCM gain 변경, 영상 디코더 재시작 없이 적용. GUI 화면 변경 시 기본값 복원.
+EXAMPLE-MEDIA-PNG 폴더의 PNG를 클라이언트 config/customgui/textures에 복사.
+슬라이더 PNG는 추후 슬라이더 기능용. 슬라이더 요소 및 세션/영구 저장 미구현.
+Forge 전체 컴파일 및 게임 테스트 미검증.

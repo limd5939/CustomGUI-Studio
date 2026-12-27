@@ -1,0 +1,74 @@
+# Custom GUI Studio Core — 개발자 유지보수 가이드
+
+대상: 0.9.7.7 (0.9.7.6 기반 가독성 개선판)
+Minecraft 1.20.1 / Forge 47.4.13 / Mohist 1.20.1 / JDK 17.
+코어 단독 설치 가능. 상점 0.3.0, 퀘스트 0.5.0은 선택 설치이며 이번에는 기능 변경 없음.
+
+## 1. 처음 읽을 파일
+
+아래 경로는 src/main/java/dev/customgui/ 기준이다.
+
+| 담당 영역 | 파일 | 진입점 / 역할 |
+|---|---|---|
+| 모드 초기화 | CustomGui.java | Sync.init() |
+| 편집기 및 런타임 | Studio.java | Studio.Editor, ScaledScreen, Element, Layout, Trade, Manager |
+| 저장과 미디어 참조 | Studio.java | load, save, refs, texture, importZip, exportZip |
+| 네트워크 | Sync.java | handle, server, openRuntime, pack, unpack, inventory |
+| 클라이언트 요청 | ClientSync.java | open, edit, request, receive |
+| 임시 로딩 / 사전 다운로드 | MediaLoading.java, PreloadClient.java | 리소스 준비 및 다운로드 |
+| 외부 GUI 열기 | GuiOpenApi.java | open(ServerPlayer, String), /cguiopen |
+| 모듈 탐색 | AddonCenter.java, AddonClient.java, AddonModules.java, AddonTools.java | 제공자 / 활성화 기능 |
+| 공개 데이터 API | api/DynamicListApi.java | register, resolve, activate, Registration.close |
+| Bukkit 서비스 연동 | BukkitBridge.java | 외부 제공자 탐색 및 호출 |
+| 동적 목록 | DynamicServer.java, DynamicClient.java, DynamicLayout.java, DynamicSessions.java, DynamicRouter.java | 세션, 행 생성, 응답, 동작 검증 |
+| 데이터 바인딩 | BindingData.java, BindingWorkspace.java, ApiAuthoring.java | 필드 선택 / 템플릿 |
+| 디자인 | DesignData.java, DesignWorkspace.java, DesignRenderer.java, SurfaceRenderer.java, SurfaceStyle.java, TooltipRenderer.java | 요소 상태와 툴팁 |
+| 드래그/도킹 UI | FloatingWorkspace.java, DockGeometry.java, EditorTheme.java | 편집기 패널 |
+| 스크롤 | ScrollScene.java, ScrollSkin.java, ScrollAuthoring.java | 영역, 스크롤 스킨, 편집 |
+| 미디어 | MediaCache.java, GifData.java, GifTexture.java, VideoTexture.java, VideoDecoder.java, VideoAudio.java, Playback.java | 디코딩, 캐시 및 렌더 |
+| 폰트 / 아이템 | FontLibrary.java, ItemPicker.java, ItemPickerModel.java | 라이브러리, 검색 및 선택 |
+| 선택 애드온 편집 | QuestEditor.java, QuestCatalog.java, QuestSlots.java, ShopEditor.java, ShopCatalog.java | 기능 등록 시에만 사용 |
+
+Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/필드 이름을 변경하지 않으며 기존 JSON 저장 형태와 API의 호환성을 우선한다.
+
+## 2. GUI 열기 흐름 (현재 실제 구현)
+
+서버의 GuiOpenApi.open 또는 관리자 /cguiopen
+→ Sync의 kind 27 요청
+→ ClientSync.open / request (kind 2, 응답 kind 3)
+→ Sync.openRuntime에서 서버 저장 레이아웃 및 리소스 준비
+→ ClientSync.receive의 Transfer 조립
+→ MediaLoading에서 비동기 압축 해제 및 클라이언트 텍스처 준비
+→ Studio.Editor (런타임 화면)
+
+서버의 경로, 권한, 리소스 검증은 Sync와 DynamicServer가 담당한다.
+현재 임시 MediaLoading 화면은 그대로 유지되어 있으므로 투명 GUI 로딩 깜빡임 수정은 다음 버전의 작업이다.
+
+## 3. 아르카코어 등 외부 플러그인 연동
+
+기존 공개 진입점은 그대로 유지된다. 실제 아르카코어 API 명세/버전이 공급되지 않았으므로 전용 어댑터가 생성되거나 검증된 것은 아니다.
+
+- Forge 모드: 서버 메인 스레드에서 dev.customgui.GuiOpenApi.open(player, layoutName)을 호출한다.
+- Bukkit/Mohist 플러그인: 현재 지원 경로는 관리자 콘솔 명령 /cguiopen <player> <layout> 이다. Mohist에서 콘솔 라우팅이 지원되는 경우 Bukkit의 콘솔 디스패치를 사용한다.
+- 이름은 Sync.name에서 검증하는 규칙을 따른다. GuiOpenApi.open의 true는 화면 렌더 완료가 아닌 요청 전송 성공이다.
+- 동적 데이터: dev.customgui.api.DynamicListApi (Forge) 또는 ADDONS/SDK/CustomGUI-Bukkit-Bridge-API-1.2.0.jar의 DynamicListProvider (Bukkit).
+- Forge 제공자 등록은 DynamicListApi.register(key, provider[, action]); 반환 Registration을 보관하고 종료 시 close한다.
+- Bukkit 제공자는 서비스 타입 DynamicListProvider를 ServicesManager로 등록하고 종료 시 unregisterAll(this). SDK 자체를 plugins/mods에 넣지 않는다.
+- API가 없는 경우에도 코어 편집기는 동작해야 한다. 추가 기능은 연결 여부로 판단한다.
+- 외부 입력은 현재 서버의 플레이어 UUID, 저장 레이아웃 및 실제 데이터로 검증한다. 클라이언트가 보내는 행 정보, 수량, 권한을 그대로 신뢰하지 않는다.
+- 자세한 기존 명세: DYNAMIC-LIST-API-KO.txt, API-ADDON-CENTER-KO.txt, BUKKIT-BRIDGE-KO.txt, ADDON-MODULES-KO.txt의 버전별 변경 사항. 예제: EXAMPLE-API/DemoAddon.java, ADDONS/bridge-api, ADDONS/shop, ADDONS/quest.
+
+## 4. 코드 수정 원칙
+
+- UTF-8, 공백 4칸, 메서드 사이 빈 줄. 긴 호출은 인자 단위로 줄바꿈한다.
+- 지속 저장 필드명, API 메서드, 네트워크 프로토콜 번호를 임의로 변경하지 않는다.
+- 화면 및 GPU/텍스처 조작은 클라이언트 스레드에서 수행한다. 서버 권한/데이터 변경은 서버 메인 스레드에서 수행한다.
+- UI 편집 전후 반응, 실제 서버 화면, ZIP 저장/불러오기를 모두 확인한다.
+- 포맷 변경과 기능 변경을 분리해 리뷰한다. 이번 판에서 주요 클래스 분해는 하지 않았다.
+
+## 5. 이후 기능 개발 묶음
+
+- 첫 기능 묶음: GUI 로딩 개선, 읽기 전용 개인 인벤토리 표시, 플레이어 3D 모델.
+- 다음 묶음: 드래그/확대 컨테이너, 런타임 GUI 창 이동, 입력 검증/초기화.
+- 이후: 공용 디자인·툴팁/애니메이션, 조건부 표시·외부 API 정리 등 2~3개씩 개발하고 하나의 ZIP으로 배포한다.
+- 실제 아이템 이동은 별도의 서버 권한 및 인벤토리 검증 설계 이후 진행한다.

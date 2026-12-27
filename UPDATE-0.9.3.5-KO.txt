@@ -1,0 +1,3 @@
+슬라이더 채움 PNG를 전체 크기 기준으로 잘라 표시합니다. 손잡이 중심과 채움 끝을 맞추고 클릭/드래그 좌표를 동일한 범위로 계산합니다. 가로/세로 및 반전 지원. 0%는 채움 없음, 100%는 전체 채움. 기존 데이터 유지. Forge 컴파일 및 인게임 검증 필요.
+
+A/V sync revision: audio output frame clock, bounded video catch-up, pause-aware fallback clock. Slider fix retained. Full Forge build and actual audio playback not tested.

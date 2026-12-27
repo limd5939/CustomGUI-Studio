@@ -1,0 +1,10 @@
+PASS Java 17 source parsing: 46 files.
+PASS Java 17 target standalone model compilation, API scopes/default, valid template eligibility,
+GUI product validation, draft/F5 read-only preview, capability across class loaders,
+configured rows/callback, disabled/absent plugin; existing bridge/API regression.
+PASS 23 binding checks, dynamic provider and actions, 10042 scroll checks,
+44 authoring checks, 13 integration checks (mock game APIs), 22 appearance checks.
+PASS actual Spigot API 1.20.1 shop plugin compilation and catalog buy/sell validation.
+PASS inventory planning, insufficient payment, full storage without deduction.
+JAR Java 17 classfile version and ZIP integrity checked.
+Full Forge Gradle build / actual in-game integration not verified (network restricted).

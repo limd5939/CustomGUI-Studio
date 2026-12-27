@@ -1,0 +1,13 @@
+Custom GUI Studio 0.9.6.8.0 — Bukkit Bridge & Addon Test
+
+- 기존 Forge 데이터/클릭 API 유지, Bukkit 서비스 기반 브릿지 추가.
+- 모드와 플러그인 클래스 로더 간 JDK 타입만 전달. 순수 Forge 환경은 기존 기능 유지.
+- 동적 리스트 > 소스 찾기: 내장 / Forge / Bukkit 소스 ID 검색. 중복 Bukkit ID 거부.
+- 최신 데이터, 등록된 제공자 신원, 플레이어 세션 검증. 애드온 해제/재등록 후 이전 세션 클릭 거절.
+- 클릭에서 갱신을 요청하면 클릭 속도 제한 안에서 최신 데이터 즉시 다시 요청.
+- 외부 GUI 열기: 관리자/콘솔 cguiopen, 공개 Forge GuiOpenApi.
+- 서버 전용 예제 JAR 2개: 고정 에메랄드 아이템 교환 상점, UUID별 일회성 납품 퀘스트.
+- 스크롤 PNG 디자인, 템플릿, F6/자동 갱신 유지.
+- 실제 Forge 빌드는 다운로드 제한으로 미실행. 두 Bukkit 예제 JAR은 실제 Spigot API 1.20.1로 컴파일.
+- 서버 실행 및 Mohist 서비스/명령 연동은 미확인. 클래스 로더/인벤토리 처리 모의 테스트 통과.
+- 상세 설치 및 코드 연동: BUKKIT-BRIDGE-KO.txt. 프로토콜 83.

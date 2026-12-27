@@ -1,0 +1,80 @@
+Custom GUI Studio 0.9.6.8.0 — Bukkit 브릿지 / 애드온 연동
+
+[설치]
+1. ZIP 전체 압축 해제 후 BUILD.bat 실행. OUTPUT에 customgui-0.9.6.8.0.jar가 생성됩니다.
+2. 코어 JAR은 Mohist 서버의 mods 폴더 및 Forge 클라이언트 mods 폴더에 동일 버전 설치.
+3. 이미 OUTPUT에 포함된 CustomGUI-ShopDemo-0.1.0.jar와 CustomGUI-QuestDemo-0.1.0.jar는
+   Mohist 서버 plugins 폴더에 각각 설치합니다. 원하는 하나만 넣어도 됩니다.
+   두 플러그인은 클라이언트에 설치하지 마세요.
+4. ADDONS/SDK/CustomGUI-Bukkit-Bridge-API-1.0.0.jar는 개발용입니다.
+   mods나 plugins에 직접 넣지 않습니다.
+5. 서버를 완전히 재시작하고 플러그인 활성화 로그를 확인합니다.
+
+[상점 GUI 테스트]
+- /cgui edit shopdemo > 요소 > 스크롤 컨테이너 > 스크롤 관리 / 편집 > 동적 리스트.
+- 예제 카드 만들기 > 소스 찾기 > cgui_shop:products · Bukkit 선택.
+  이미 카드 템플릿이 있다면 예제 카드 만들기를 다시 누를 필요 없습니다.
+- 클릭 ON, 자동 갱신은 0(수동) 또는 5초 이상.
+- 적용 / 저장 > 편집기 파일 메뉴 저장(서버 저장 완료 메시지 확인).
+- /cgui open shopdemo 로 실제 서버 GUI 열기.
+- 사과 4개=에메랄드 2개, 빵 4개=에메랄드 3개, 횃불 16개=에메랄드 4개, 책 2개=에메랄드 5개.
+- 인벤토리에 일반 에메랄드를 넣고 항목 클릭. 성공 시 아이템 지급, 에메랄드 차감, 잔액 갱신.
+- 공간 부족/에메랄드 부족 시 변경 없음. 기본 예제는 가상 아이템 교환으로 Vault/Essentials 연동이 아닙니다.
+- F5에는 공통 예시 데이터만 표시되며 실제 거래하지 않습니다.
+- 권한 cguishopdemo.use (기본 true).
+
+[퀘스트 GUI 테스트]
+- /cgui edit questdemo > 스크롤 컨테이너 > 동적 리스트 > 예제 카드 생성 > 소스 찾기.
+- cgui_quest:quests 선택 후 적용, GUI를 서버 저장.
+- /cgui open questdemo.
+- 참나무 원목 5개 -> 에메랄드 2개
+- 조약돌 8개 -> 빵 3개
+- 석탄 4개 -> 횃불 12개.
+- 실제 소지 수량에 따라 진행도 표시. 목록 클릭으로 필요한 아이템 납품 및 보상.
+- 개인 UUID별 일회성 완료이며 plugins/CustomGUIQuestDemo/completed.txt에 저장.
+- F6으로 수동 갱신, 자동 갱신 0 또는 5~60초. 완료 후 중복 청구 차단.
+- 권한 cguiquestdemo.use (기본 true).
+- 예제는 데이터/인벤토리 파일이 서로 독립적이라 비정상 종료가 두 작업 사이 발생하면
+  완료 기록만 남을 수 있습니다. 실제 운영에는 트랜잭션/복구 로직을 추가해야 합니다.
+- 설정 삭제로 완료 기록을 초기화하기 전에 반드시 서버를 끄고 백업하세요.
+
+[외부에서 GUI 열기]
+- 일반 플레이어: /cgui open <GUI이름> (기존 기능).
+- 서버 관리자 / 콘솔: /cguiopen <플레이어> <GUI이름>
+- Forge 모드 API: dev.customgui.GuiOpenApi.open(ServerPlayer player,String layout), 서버 메인 스레드에서 호출.
+  true는 요청 패킷 전달 성공이며 실제 화면 표시 완료를 뜻하지 않습니다.
+- Mohist에서 Forge 명령을 Bukkit 콘솔 디스패처가 인식하는 경우 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "cguiopen 플레이어 GUI")로 요청할 수 있습니다.
+  실제 Mohist 콘솔 명령 연결은 테스트가 필요합니다. 편집기 또는 다른 화면이 열려 있으면 사용자 작업을 보호하기 위해 요청을 거절합니다.
+
+[개발자 API v1]
+- dev.customgui.bukkit.api.DynamicListProvider 인터페이스를 애드온 JAR에 포함.
+- Bukkit 서비스 등록:
+  getServer().getServicesManager().register(DynamicListProvider.class, provider, this, ServicePriority.Normal);
+  onDisable에서 unregisterAll(this).
+- 모드 JAR을 플러그인 compile/runtime dependency로 직접 끌어오지 않습니다.
+- core는 서비스 타입 이름으로 검색하고, 메서드 인자/결과는 JDK의 UUID/String/List/Map만 사용합니다.
+  동일 인터페이스가 서로 다른 Bukkit 플러그인 클래스 로더에 존재해도 처리 가능한 구조입니다.
+- keys(): 소문자 namespace:path 목록. customgui 네임스페이스 예약. Forge 네이티브 소스 우선.
+  동시에 Bukkit 제공자 두 개 이상이 동일 소스 ID를 등록하면 중복으로 표시하고 데이터/클릭을 거절합니다.
+- clickable(key): true이면 해당 소스 클릭 가능.
+- rows(key,playerId,playerName,layout,containerId,limit): List<Map<String,Object>>.
+  id/title/detail/itemId 키의 값은 String, fields 값은 Map<String,String>. id는 고유한 문자열이어야 함.
+- click(key,playerId,playerName,layout,containerId,rowId): Map<String,Object>.
+  accepted(Boolean), message(String), refresh(Boolean) 반환.
+- 서버는 세션에 보낸 rowId를 검사하고, 실제 최신 제공자의 rows에서 같은 ID를 다시 확인한 뒤 click을 호출.
+  제공자가 제거/교체된 경우 F6 갱신 전 클릭 거절. 권한, 아이템, 재고, 현재 퀘스트 상태는 애드온에서 검증.
+- rows는 화면 열기, 자동/수동 갱신, 클릭 검증 시 메인 스레드 호출. 긴 파일/DB/HTTP 요청은 비동기 캐시 준비 권장.
+- API 소스 목록은 OP만 편집기에서 조회 가능. 일반 유저는 각 애드온 권한으로 데이터와 행동 제한.
+- 별도 예제 코드: ADDONS/shop, ADDONS/quest, ADDONS/common, ADDONS/bridge-api.
+- 예제 JAR은 Java 17 클래스 파일로 Spigot API 1.20.1 기준 컴파일됨.
+  ADDONS/BUILD-ADDONS.bat은 소스 변경 후 Spigot API 1.20.1 jar 경로를 전달하여 다시 빌드하는 선택 사항.
+- 실제 Mohist에서 서비스 검색/명령 연동 및 플러그인 실행은 아직 미검증. 순수 Forge에서는 Bukkit API 탐색 실패 시 기존 네이티브 API가 그대로 작동.
+
+[호환성]
+- 네트워크 프로토콜 84 (0.9.6.9.0; 이전 83). 코어 서버와 클라이언트 동일 버전 필요.
+- 스크롤 PNG 스킨, 기존 디자인/거래 모드, 동적 리스트와 갱신 기능 유지.
+- 상점과 퀘스트는 샘플 고정 품목/조건입니다. 추후 별도 제품 애드온에 설정, 실제 Vault 연동 및 퀘스트 엔진을 적용할 수 있습니다.
+
+[0.9.6.9.0] BINDING-WORKSPACE-KO.txt: 데이터 필드 편집 및 서버 샘플 조회. F5는 조회된 행을 표시해도 실제 클릭을 처리하지 않습니다.
+
+[0.9.7.0 추가] 네트워크 프로토콜 85. 새 상점 애드온 0.2.0의 core_shop_v1 기능과 GUI 상품 설정은 API-ADDON-CENTER-KO.txt 참고. 이전 상점 데모 JAR을 제거 후 교체하세요. 기존 quest 및 legacy source 호환.
