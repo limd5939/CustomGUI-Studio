@@ -219,8 +219,7 @@ final class AddonCenter extends ScaledScreen {
         btn("소스: " + font.plainSubstrByWidth(selectedSource.isBlank() ? "선택 안 됨" : selectedSource, w - 55) + " ▾", x, y + 54,
             w, this::chooseSource, fetched && !pending);
         btn("범위: " + scopeLabel() + " ▾", x, y + 80, half, () -> {
-            scope = (scope + 1) % 3;
-            rebuildWidgets();
+            openChoices(List.of("선택 영역","현재 페이지","GUI 전체"),scope,x,y+80,half,20,k->{scope=k;rebuildWidgets();});
         }, true);
         btn("일괄 연결 적용 (" + targets().size() + ")", x + half + 4, y + 80, half, this::bulk, available(selectedSource));
         btn("새 카드 기본 소스 지정", x, y + 119, half, () -> setDefault(false), available(selectedSource));

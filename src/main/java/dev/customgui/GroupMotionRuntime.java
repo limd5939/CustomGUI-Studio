@@ -14,9 +14,9 @@ final class GroupMotionRuntime {
         double left=Double.POSITIVE_INFINITY,top=Double.POSITIVE_INFINITY,right=Double.NEGATIVE_INFINITY,bottom=Double.NEGATIVE_INFINITY;
         ElementMotion.Frame frame;
         Group(SceneMotion.Spec spec){this.spec=spec;}
-        void add(Element a){
-            left=Math.min(left,a.x);top=Math.min(top,a.y);
-            right=Math.max(right,a.x+(double)a.w);bottom=Math.max(bottom,a.y+(double)a.h);
+        void add(Element a,ResponsiveLayout.Shift shift){
+            left=Math.min(left,a.x+shift.x());top=Math.min(top,a.y+shift.y());
+            right=Math.max(right,a.x+shift.x()+(double)a.w);bottom=Math.max(bottom,a.y+shift.y()+(double)a.h);
         }
         ElementMotion.Frame local(double cx,double cy){
             double k=frame.scale();
@@ -47,7 +47,8 @@ final class GroupMotionRuntime {
         return excluded;
     }
     static boolean eligible(Layout layout,Folder f){return !excluded(layout,folderMap(layout)).contains(f.id);}
-    void begin(int p,List<Element> elements,Layout layout,long now){
+    void begin(int p,List<Element> elements,Layout layout,long now){begin(p,elements,layout,now,a->ResponsiveLayout.Shift.ZERO);}
+    void begin(int p,List<Element> elements,Layout layout,long now,java.util.function.Function<Element,ResponsiveLayout.Shift> placement){
         if(page!=p){page=p;start=now;settled=false;}
         members.clear();
         if(settled)return;
@@ -62,7 +63,7 @@ final class GroupMotionRuntime {
         for(Element a:elements){
             for(String id:chain(a.layerGroup,folders)){
                 Group group=groups.get(id);
-                if(group!=null){group.add(a);members.put(a,group);break;}
+                if(group!=null){group.add(a,placement.apply(a));members.put(a,group);break;}
             }
         }
         for(Group g:groups.values())

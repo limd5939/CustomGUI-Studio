@@ -202,6 +202,7 @@ public class Studio {
         DesignData.Tip tooltipDesign;
         ElementMotion.Settings motion;
         TimelineMotion.Settings timeline;
+        ResponsiveLayout.Anchor anchor;
         ArrayList<EventStep> events = new ArrayList<>();
         transient boolean runtimeHidden = false, runtimeDisabled = false, dynamicTemplateHidden = false, dynamicGenerated = false;
         String dynamicSource = "", dynamicTemplate = "";
@@ -296,6 +297,7 @@ public class Studio {
         String economy = "default";
         boolean confirmExit = false;
         RuntimeCanvas.Settings runtimeCanvas = new RuntimeCanvas.Settings();
+        ResponsiveLayout.Settings responsive=new ResponsiveLayout.Settings();
         NoticeStyle notice = new NoticeStyle();
         ElementMotion.Settings motionPreset;
         SceneMotion.Settings sceneMotion = new SceneMotion.Settings();
@@ -655,8 +657,30 @@ public class Studio {
         }
 
         float uiFactor = 1f;
+        private ChoiceMenu choiceMenu;
+
+        void openChoices(List<String> labels,int selected,int x,int y,int w,int h,java.util.function.IntConsumer chosen) {
+            if(labels==null||labels.isEmpty())return;
+            choiceMenu=new ChoiceMenu(labels,selected,x,y,w,h,width,height,font,chosen);
+        }
+        private void chooseChoice(int index){
+            var menu=choiceMenu;choiceMenu=null;
+            if(index>=0&&menu!=null)menu.choose(index);
+        }
+        @Override public boolean keyPressed(int key,int scan,int mods){
+            if(choiceMenu!=null){
+                int i=choiceMenu.key(key);
+                if(i>=0||i==-2)chooseChoice(i);
+                return true;
+            }
+            return super.keyPressed(key,scan,mods);
+        }
+        @Override public boolean charTyped(char c,int mods){
+            return choiceMenu!=null||super.charTyped(c,mods);
+        }
 
         void setupUi() {
+            choiceMenu=null;
             int w = minecraft.getWindow().getGuiScaledWidth(), h = minecraft.getWindow().getGuiScaledHeight();
             uiFactor = scaleUi() ? Math.min(prefs.size / 100f, Math.min(w / 320f, h / 260f)) : 1f;
             width = (int) Math.ceil(w / uiFactor);
@@ -668,7 +692,13 @@ public class Studio {
             g.pose().pushPose();
             try {
                 g.pose().scale(uiFactor, uiFactor, 1);
-                renderUi(g, (int)(x / uiFactor), (int)(y / uiFactor), d);
+                int mx=(int)(x/uiFactor),my=(int)(y/uiFactor);
+                renderUi(g,choiceMenu==null?mx:-10000,choiceMenu==null?my:-10000,d);
+                if(choiceMenu!=null){
+                    g.flush();g.pose().pushPose();
+                    try{g.pose().translate(0,0,300);choiceMenu.draw(g,font,mx,my);g.flush();}
+                    finally{g.pose().popPose();}
+                }
             } finally {
                 g.pose().popPose();
             }
@@ -703,6 +733,10 @@ public class Studio {
 
         @Override
         public boolean mouseClicked(double x, double y, int b) {
+            if(choiceMenu!=null){
+                int i=b==0?choiceMenu.hit(x/uiFactor,y/uiFactor):-1;
+                chooseChoice(i);return true;
+            }
             return clickUi(x / uiFactor, y / uiFactor, b);
         }
 
@@ -712,7 +746,7 @@ public class Studio {
 
         @Override
         public boolean mouseReleased(double x, double y, int b) {
-            return releaseUi(x / uiFactor, y / uiFactor, b);
+            return choiceMenu!=null||releaseUi(x / uiFactor, y / uiFactor, b);
         }
 
         boolean releaseUi(double x, double y, int b) {
@@ -721,7 +755,7 @@ public class Studio {
 
         @Override
         public boolean mouseDragged(double x, double y, int b, double dx, double dy) {
-            return dragUi(x / uiFactor, y / uiFactor, b, dx / uiFactor, dy / uiFactor);
+            return choiceMenu!=null||dragUi(x / uiFactor, y / uiFactor, b, dx / uiFactor, dy / uiFactor);
         }
 
         boolean dragUi(double x, double y, int b, double dx, double dy) {
@@ -730,6 +764,7 @@ public class Studio {
 
         @Override
         public boolean mouseScrolled(double x, double y, double d) {
+            if(choiceMenu!=null){choiceMenu.scroll(d);return true;}
             return scrollUi(x / uiFactor, y / uiFactor, d);
         }
 
@@ -2707,6 +2742,7 @@ public class Studio {
             apply();
             Layout sub = new Layout();
             sub.canvasW = l.canvasW;
+            sub.responsive=l.responsive==null?new ResponsiveLayout.Settings():l.responsive.clean();
             sub.canvasH = l.canvasH;
             sub.economy = l.economy;
             for (Element e : l.elements)
@@ -2836,6 +2872,7 @@ public class Studio {
                 c.mediaId = ids.get(a.mediaId);
                 c.mediaTarget = remapTargets(c.mediaTarget, ids);
                 TimelineMotion.remap(c.timeline, ids);
+                ResponsiveLayout.remap(c.anchor,ids);
                 if (!c.layerGroup.isBlank())
                     c.layerGroup = folders.computeIfAbsent(c.layerGroup, k -> UUID.randomUUID().toString());
                 if (!c.dynamicTemplate.isBlank()) {
@@ -2877,6 +2914,7 @@ public class Studio {
                 a.mediaId = ids.get(a.mediaId);
                 a.mediaTarget = remapTargets(a.mediaTarget, ids);
                 TimelineMotion.remap(a.timeline, ids);
+                ResponsiveLayout.remap(a.anchor,ids);
                 a.stockId = "";
                 a.dynamicSource = "";
                 a.dynamicTemplate = "";
@@ -2915,6 +2953,7 @@ public class Studio {
                         l.confirmExit = a.confirmExit;
                         l.backgrounds = a.backgrounds;
                         l.runtimeCanvas = a.runtimeCanvas == null ? new RuntimeCanvas.Settings() : a.runtimeCanvas;
+                        l.responsive=a.responsive==null?new ResponsiveLayout.Settings():a.responsive.clean();
                         l.notice = NoticeStyle.from(a.notice);
                         l.motionPreset = a.motionPreset == null ? null : a.motionPreset.sanitized();
                         l.sceneMotion = SceneMotion.clean(a.sceneMotion);
@@ -2942,6 +2981,8 @@ public class Studio {
         final Layout l;
         final boolean preview;
         final RuntimeCanvas runtimeView;
+        final ResponsiveRuntime responsiveRuntime=new ResponsiveRuntime();
+        final ResponsiveLayout.Settings responsiveConfig;
         final MotionRuntime motionRuntime = new MotionRuntime();
         final SceneMotion.Player sceneMotion;
         static long motionTime() { return System.nanoTime() / 1_000_000L; }
@@ -2965,6 +3006,7 @@ public class Studio {
             preview = p;
             sceneMotion = new SceneMotion.Player(l.sceneMotion);
             runtimeView = new RuntimeCanvas(l.runtimeCanvas);
+            responsiveConfig=l.responsive==null?new ResponsiveLayout.Settings():l.responsive.clean();
             if (migrate)
                 migrateTemplates(l);
             if (p)
@@ -3024,7 +3066,15 @@ public class Studio {
 
         double baseScale() {
             int w = minecraft.getWindow().getGuiScaledWidth(), h = minecraft.getWindow().getGuiScaledHeight();
-            return Math.min(1.0, Math.min((double) Math.max(1, w - 300) / cw(), (double) Math.max(1, h - 56) / ch())) / uiFactor;
+            return ResponsiveLayout.scale(preview?responsiveConfig.mode:"legacy",w,h,cw(),ch()) / uiFactor;
+        }
+
+        void prepareResponsive(){
+            if(!preview)return;
+            var blocks=scrollScene.blocks(l,currentPage);
+            double base=baseScale();
+            responsiveRuntime.prepare(blocks,width/base-cw(),height/base-ch());
+            scrollScene.placement=responsiveRuntime::shift;
         }
 
         double scale() {
@@ -3722,6 +3772,7 @@ public class Studio {
             l.confirmExit = a.confirmExit;
             l.backgrounds = a.backgrounds;
             l.runtimeCanvas = a.runtimeCanvas == null ? new RuntimeCanvas.Settings() : a.runtimeCanvas;
+                        l.responsive=a.responsive==null?new ResponsiveLayout.Settings():a.responsive.clean();
             l.notice = NoticeStyle.from(a.notice);
             l.motionPreset = a.motionPreset == null ? null : a.motionPreset.sanitized();
             l.sceneMotion = SceneMotion.clean(a.sceneMotion);
@@ -3880,6 +3931,7 @@ public class Studio {
                 b.mediaId = media.get(a.mediaId);
                 b.mediaTarget = remapTargets(a.mediaTarget, media);
                 TimelineMotion.remap(b.timeline,media);
+                ResponsiveLayout.remap(b.anchor,media);
                 b.stockId = "";
                 if (!b.dynamicTemplate.isBlank()) {
                     b.dynamicTemplate = ids.getOrDefault(b.dynamicTemplate, "");
@@ -4582,7 +4634,8 @@ public class Studio {
         }
 
         final Map<String, Runnable> menuActions = new HashMap<>();
-        int openMenu = - 1;
+        int openMenu = - 1,menuOffset=0;
+        int menuRows(){return Math.max(1,(height-24)/19);}
         boolean menuCapture;
         final String[] menuNames = {
             "파일", "편집", "요소", "보기", "페이지", "UI 설정", "창", "API", "도움말"
@@ -4719,6 +4772,11 @@ public class Studio {
                     minecraft.setScreen(new DesignWorkspace(this, true));
                 }), new MenuEntry("선택 요소 연출 / 조건", "settings", "", this::openMotion),
                 new MenuEntry("애니메이션 타임라인", "settings", "", this::openTimeline),
+                new MenuEntry("반응형 GUI / 앵커", "settings", "", () -> {
+                    if (tradeRoot != null) return;
+                    apply();
+                    minecraft.setScreen(new ResponsivePanel(this));
+                }),
                 new MenuEntry("컴포넌트 라이브러리", "layers", "", () -> {
                     if (tradeRoot != null) return;
                     apply();
@@ -4771,7 +4829,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.7", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.8", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -4884,9 +4942,11 @@ public class Studio {
                 if (openMenu >= 0) {
                     var rows = menuEntries(openMenu);
                     int x = popupX();
-                    EditorTheme.popup(g, x, 18, 208, 4 + rows.size() * 19, prefs.shadows);
-                    for (int i = 0; i < rows.size(); i++) {
-                        var e = rows.get(i);
+                    int visible=Math.min(menuRows(),rows.size());
+                    menuOffset=Math.max(0,Math.min(menuOffset,rows.size()-visible));
+                    EditorTheme.popup(g, x, 18, 208, 4 + visible * 19, prefs.shadows);
+                    for (int i = 0; i < visible; i++) {
+                        var e = rows.get(i+menuOffset);
                         int y = 20 + i * 19;
                         if (mx >= x && mx < x + 208 && my >= y && my < y + 19)
                             EditorTheme.rounded(g, x + 2, y, 204, 19, 4, 0xff40536a);
@@ -4894,6 +4954,12 @@ public class Studio {
                             icon(g, e.icon(), x + 6, y + 3, 13);
                         g.drawString(font, e.label(), x + 25, y + 6, e.action() == null ? 0xff88919d : 0xffe4e8ef, false);
                         g.drawString(font, e.shortcut(), x + 201 - font.width(e.shortcut()), y + 6, 0xffaab5c2, false);
+                    }
+                    if(rows.size()>visible){
+                        int h=visible*19,knob=Math.max(8,h*visible/rows.size());
+                        int shift=(h-knob)*menuOffset/Math.max(1,rows.size()-visible);
+                        g.fill(x+205,20,x+207,20+h,0xff3b4551);
+                        g.fill(x+205,20+shift,x+207,20+shift+knob,0xff9cb5d2);
                     }
                 }
             } finally {
@@ -4911,6 +4977,7 @@ public class Studio {
                         if (x >= menuX(i) && x < menuX(i) + menuWidth(i))
                             next = i;
                     openMenu = next == openMenu ? - 1 : next;
+                    menuOffset=0;
                     if (next >= 0)
                         menuSound();
                 }
@@ -4922,8 +4989,8 @@ public class Studio {
             var rows = menuEntries(openMenu);
             int row = (int) Math.floor((y - 20) / 19);
             openMenu = - 1;
-            if (b == 0 && x >= px && x < px + 208 && row >= 0 && row < rows.size()) {
-                var e = rows.get(row);
+            if (b == 0 && x >= px && x < px + 208 && row >= 0 && row < Math.min(menuRows(),rows.size()) && row+menuOffset<rows.size()) {
+                var e = rows.get(row+menuOffset);
                 if (e.action() != null) {
                     menuSound();
                     e.action().run();
@@ -5616,6 +5683,7 @@ public class Studio {
         }
 
         void paintScrollPage(GuiGraphics g, int mx, int my, List<Element> frameElements) {
+            prepareResponsive();
             scrollScene.advance(l, currentPage, System.nanoTime());
             double lx = (mx - bx()) / scale(), ly = (my - by()) / scale();
             for (var block : scrollScene.blocks(l, currentPage)) {
@@ -5623,7 +5691,8 @@ public class Studio {
                 if (a.runtimeHidden)
                     continue;
                 if (!block.scroll()) {
-                    paintPageElement(g, a, a.x, a.y, mx, my, frameElements, true);
+                    var shift=responsiveRuntime.shift(a);
+                    paintPageElement(g, a, a.x+shift.x(), a.y+shift.y(), mx, my, frameElements, true);
                     continue;
                 }
                 var r = scrollScene.region(block);
@@ -5805,7 +5874,8 @@ public class Studio {
             var frameElements = l.elements.stream().filter(this::visible).toList();
             if (preview) {
                 MotionRuntime.transform(g, sceneMotion.frame(motionTime()), cw()/2.0, ch()/2.0);
-                motionRuntime.begin(currentPage, frameElements, l);
+                prepareResponsive();
+                motionRuntime.begin(currentPage, frameElements, l,responsiveRuntime::shift);
                 paintScrollPage(g, mx, my, frameElements);
             } else
                 paintEditorPage(g, mx, my, frameElements);
@@ -6092,6 +6162,7 @@ public class Studio {
         }
 
         boolean previewClick(double x, double y) {
+            prepareResponsive();
             double lx = (x - bx()) / scale(), ly = (y - by()) / scale();
             var blocks = scrollScene.blocks(l, currentPage);
             var frameElements = l.elements.stream().filter(this::visible).toList();
@@ -6101,7 +6172,8 @@ public class Studio {
                 if (a.runtimeHidden)
                     continue;
                 if (!block.scroll()) {
-                    if (previewAction(a, lx, ly, a.x, a.y, frameElements))
+                    var shift=responsiveRuntime.shift(a);
+                    if (previewAction(a, lx, ly, a.x+shift.x(), a.y+shift.y(), frameElements))
                         return true;
                     continue;
                 }
@@ -6386,6 +6458,7 @@ public class Studio {
         }
 
         public boolean scrollUi(double x, double y, double delta) {
+            if(preview)prepareResponsive();
             if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.config.enabled) {
                 if (runtimeView.dragButton != -1 || sliderDrag != null || scrollScene.isDragging()) return true;
@@ -6405,8 +6478,10 @@ public class Studio {
                 layerMenuOffset = Math.max(0, Math.min(layerMenuLabels().length - layerMenuRows(), layerMenuOffset + (delta < 0 ? 1 : - 1)));
                 return true;
             }
-            if (openMenu >= 0)
+            if (openMenu >= 0){
+                menuOffset=Math.max(0,Math.min(Math.max(0,menuEntries(openMenu).size()-menuRows()),menuOffset+(delta<0?1:-1)));
                 return true;
+            }
             if (!preview && !cleanView && windows.scroll(x, y, delta))
                 return true;
             if (!preview && !cleanView && selected != null && !selected.locked && delta != 0) {
@@ -6445,6 +6520,7 @@ public class Studio {
         }
 
         public boolean dragUi(double x, double y, int b, double dx, double dy) {
+            if(preview)prepareResponsive();
             if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.drag(b, dx, dy, baseScale()))
                 return true;

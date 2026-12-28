@@ -58,10 +58,10 @@ final class SceneMotionPanel extends Studio.ScaledScreen {
         }
         var s=spec();
         int e=SceneMotion.EFFECTS.indexOf(s.effect),c=ElementMotion.CURVES.indexOf(s.easing);
-        btn("효과: "+SceneMotion.LABELS.get(e)+"  ›",x,y+47,w,()->change(()->{s.effect=SceneMotion.EFFECTS.get((e+1)%SceneMotion.EFFECTS.size());if("zoom".equals(s.effect)&&s.scale==100)s.scale=72;}));
+        btn("효과: "+SceneMotion.LABELS.get(e)+"  ▾",x,y+47,w,()->{if(read())openChoices(SceneMotion.LABELS,e,x,y+47,w,20,k->{s.effect=SceneMotion.EFFECTS.get(k);if("zoom".equals(s.effect)&&s.scale==100)s.scale=72;testStart=-1;rebuildWidgets();});});
         field("시간 ms",s.duration,x,y+80,t);field("거리 px",s.distance,x+t+4,y+80,t);field("크기 %",s.scale,x+2*(t+4),y+80,t);
         field("시작 X",s.x,x,y+113,h);field("시작 Y",s.y,x+h+4,y+113,h);
-        btn("속도 곡선: "+ElementMotion.CURVE_LABELS.get(c)+"  ›",x,y+135,w,()->change(()->s.easing=ElementMotion.CURVES.get((c+1)%ElementMotion.CURVES.size())));
+        btn("속도 곡선: "+ElementMotion.CURVE_LABELS.get(c)+"  ▾",x,y+135,w,()->{if(read())openChoices(ElementMotion.CURVE_LABELS,c,x,y+135,w,20,k->{s.easing=ElementMotion.CURVES.get(k);testStart=-1;rebuildWidgets();});});
         btn("샘플 재생",x,y+159,h,()->{if(read())testStart=Editor.motionTime();});
         btn("현재 탭 초기화",x+h+4,y+159,h,()->{set(new SceneMotion.Spec());testStart=-1;rebuildWidgets();});
         btn("취소",x,y+234,h,this::onClose);

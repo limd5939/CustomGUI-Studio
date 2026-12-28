@@ -51,12 +51,12 @@ final class NoticePanel extends Studio.ScaledScreen {
         btn((design?"• ":"")+"디자인",x+h+4,y+24,h,()->change(()->design=true));
         if (design) {
             int i=NoticeStyle.ANCHORS.indexOf(draft.anchor);
-            btn("위치: "+NoticeStyle.ANCHOR_LABELS.get(i)+"  ›",x,y+50,w,()->change(()->draft.anchor=NoticeStyle.ANCHORS.get((i+1)%3)));
+            btn("위치: "+NoticeStyle.ANCHOR_LABELS.get(i)+"  ▾",x,y+50,w,()->{if(read())openChoices(NoticeStyle.ANCHOR_LABELS,i,x,y+50,w,20,k->{draft.anchor=NoticeStyle.ANCHORS.get(k);rebuildWidgets();});});
             field("배경 HEX",draft.background,x,y+85,h,6); field("글자 HEX",draft.foreground,x+h+4,y+85,h,6);
             field("시간 ms",draft.duration,x,y+118,t,5); field("X 오프셋",draft.offsetX,x+t+4,y+118,t,5); field("Y 오프셋",draft.offsetY,x+2*(t+4),y+118,t,5);
             field("글자 %",draft.scale,x,y+151,t,3); field("배경 불투명도",draft.opacity,x+t+4,y+151,t,3); field("모서리",draft.radius,x+2*(t+4),y+151,t,2);
         } else {
-            btn(NoticeStyle.LABELS.get(kind)+"  ›",x,y+50,w,()->change(()->kind=(kind+1)%NoticeStyle.KINDS.size()));
+            btn(NoticeStyle.LABELS.get(kind)+"  ▾",x,y+50,w,()->{if(read())openChoices(NoticeStyle.LABELS,kind,x,y+50,w,20,k->{kind=k;rebuildWidgets();});});
             field("알림 문구",draft.get(NoticeStyle.KINDS.get(kind)),x,y+87,w,240);
             btn("기본 문구",x,y+113,h,()->{fields.get("알림 문구").setValue("%message%");});
             btn("미리보기",x+h+4,y+113,h,this::preview);

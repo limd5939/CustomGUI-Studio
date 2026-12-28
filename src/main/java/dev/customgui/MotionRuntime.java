@@ -31,7 +31,7 @@ final class MotionRuntime {
         return ElementMotion.supports(a.type) && a.motion != null && a.motion.active();
     }
 
-    void begin(int page, List<Element> elements, Studio.Layout layout) {
+    void begin(int page, List<Element> elements, Studio.Layout layout,java.util.function.Function<Element,ResponsiveLayout.Shift> placement) {
         if (this.page != page) {
             active.clear();
             this.page = page;
@@ -39,7 +39,7 @@ final class MotionRuntime {
         painted.clear();
         now = System.nanoTime() / 1_000_000L;
         context = null;
-        groups.begin(page,elements,layout,now);
+        groups.begin(page,elements,layout,now,placement);
         timeline.begin(page,elements,now,()->{if(context==null)context=context();return context;});
         IdentityHashMap<Element, Active> next = null;
         for (Element a : elements) {

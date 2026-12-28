@@ -101,6 +101,7 @@ final class DynamicLayout {
         a.runtimeHidden = false;
         a.runtimeDisabled = false;
         a.mediaId = UUID.randomUUID().toString();
+        a.anchor=null;
     }
 
     static void addStatus(Layout l, Element v, int x, int y, String status) {

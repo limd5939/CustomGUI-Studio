@@ -27,7 +27,7 @@ final class TimelineConditionPanel extends Studio.ScaledScreen {
     @Override protected void init(){
         setupUi();int x=px()+10,y=py(),w=pw()-20,h=(w-4)/2;
         int i=ElementMotion.CONDITIONS.indexOf(draft.condition);
-        btn("조건: "+ElementMotion.CONDITION_LABELS.get(i)+" ›",x,y+24,w,()->{if(read()){draft.condition=ElementMotion.CONDITIONS.get((i+1)%ElementMotion.CONDITIONS.size());rebuildWidgets();}});
+        btn("조건: "+ElementMotion.CONDITION_LABELS.get(i)+" ▾",x,y+24,w,()->{if(read())openChoices(ElementMotion.CONDITION_LABELS,i,x,y+24,w,19,k->{draft.condition=ElementMotion.CONDITIONS.get(k);rebuildWidgets();});});
         btn("반전: "+(draft.invert?"ON":"OFF"),x,y+47,h,()->{if(read()){draft.invert=!draft.invert;rebuildWidgets();}});
         btn(hide?"불충족: 숨김":"불충족: 원상 표시",x+h+4,y+47,h,()->{if(read()){hide=!hide;rebuildWidgets();}});
         held=new StudioField(font,x,y+82,w,17,Component.literal("주 손 아이템 ID"));held.setMaxLength(128);held.setValue(draft.heldItem);addRenderableWidget(held);

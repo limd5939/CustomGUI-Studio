@@ -74,7 +74,7 @@ final class MotionPanel extends Studio.ScaledScreen {
         for(int i=0;i<tabs.length;i++){int k=i;btn((tab==i?"• ":"")+tabs[i],x+i*(t+4),y+22,t,()->change(()->tab=k));}
         if(tab==0){
             int i=ElementMotion.EFFECTS.indexOf(draft.effect);
-            btn("등장: "+ElementMotion.EFFECT_LABELS.get(i)+"  ›",x,y+47,w,()->change(()->draft.effect=ElementMotion.EFFECTS.get((i+1)%ElementMotion.EFFECTS.size())));
+            btn("등장: "+ElementMotion.EFFECT_LABELS.get(i)+"  ▾",x,y+47,w,()->{if(read())openChoices(ElementMotion.EFFECT_LABELS,i,x,y+47,w,20,k->{draft.effect=ElementMotion.EFFECTS.get(k);rebuildWidgets();});});
             field("시간 ms",draft.duration,x,y+81,t);field("지연 ms",draft.delay,x+t+4,y+81,t);field("거리 px",draft.distance,x+2*(t+4),y+81,t);
             field("등장 크기 %",draft.initialScale(),x,y+115,t);field("시작 X",draft.offsetX,x+t+4,y+115,t);field("시작 Y",draft.offsetY,x+2*(t+4),y+115,t);
             btn("페이드: "+(draft.fade||"fade".equals(draft.effect)?"ON":"OFF"),x,y+140,h,()->change(()->{
@@ -90,11 +90,11 @@ final class MotionPanel extends Studio.ScaledScreen {
             field("호버 %",draft.hover,x,y+61,h);field("클릭 %",draft.press,x+h+4,y+61,h);
             field("반복 폭 %",draft.pulse,x,y+97,h);field("반복 주기 ms",draft.period,x+h+4,y+97,h);
             int c=ElementMotion.CURVES.indexOf(draft.easing);
-            btn("속도 곡선: "+ElementMotion.CURVE_LABELS.get(c)+"  ›",x,y+125,w,()->change(()->draft.easing=ElementMotion.CURVES.get((c+1)%ElementMotion.CURVES.size())));
+            btn("속도 곡선: "+ElementMotion.CURVE_LABELS.get(c)+"  ▾",x,y+125,w,()->{if(read())openChoices(ElementMotion.CURVE_LABELS,c,x,y+125,w,20,k->{draft.easing=ElementMotion.CURVES.get(k);rebuildWidgets();});});
             btn("등장 / 퇴장 샘플 재생",x,y+150,w,()->{if(read())minecraft.setScreen(new MotionSample(this,draft.sanitized()));});
         }else{
             int i=ElementMotion.CONDITIONS.indexOf(draft.condition);
-            btn("표시: "+ElementMotion.CONDITION_LABELS.get(i)+"  ›",x,y+47,w,()->change(()->draft.condition=ElementMotion.CONDITIONS.get((i+1)%ElementMotion.CONDITIONS.size())));
+            btn("표시: "+ElementMotion.CONDITION_LABELS.get(i)+"  ▾",x,y+47,w,()->{if(read())openChoices(ElementMotion.CONDITION_LABELS,i,x,y+47,w,20,k->{draft.condition=ElementMotion.CONDITIONS.get(k);rebuildWidgets();});});
             btn("조건 반전: "+(draft.invert?"ON":"OFF"),x,y+71,w,()->change(()->draft.invert=!draft.invert));
             field("체력 기준 %",draft.health,x,y+105,w);field("주 손 아이템 ID",draft.heldItem,x,y+137,w,128);
             btn("현재 손 아이템 사용",x,y+160,w,()->{

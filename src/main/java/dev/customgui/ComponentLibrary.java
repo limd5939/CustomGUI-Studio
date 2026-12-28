@@ -108,6 +108,7 @@ final class ComponentLibrary {
                 if(b.timeline.source.isBlank()||!media.containsKey(b.timeline.source))b.timeline.enabled=false;
                 b.timeline.source=media.getOrDefault(b.timeline.source,"");
             }
+            ResponsiveLayout.remap(b.anchor,media);
             b.page=owner.currentPage;b.x+=dx;b.y+=dy;copied.add(b);
         }
         owner.checkpoint();owner.select(null);owner.l.folders.addAll(copiedFolders);owner.l.elements.addAll(copied);owner.group.addAll(copied);owner.refreshSelection(copied.get(copied.size()-1));

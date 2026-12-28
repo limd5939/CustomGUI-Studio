@@ -130,3 +130,10 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `TimelineRuntime`: 조건 판정(프레임 공통 컨텍스트), 조건 상승 에지 트리거, 불충족 상태 처리.
 - `KeyframePanel`, `TimelineConditionPanel`: 초안 편집, 적용 전 원본 변경 없음.
 - `ComponentLibrary`, `ComponentLibraryPanel`: 클라이언트 로컬 디자인 슬롯, 원자적 JSON 저장, ID 재생성. 게임 명령 및 연동 정보는 복제하지 않음. 에셋은 기존 로컬 참조를 유지.
+
+### 0.9.8.8
+- `ChoiceMenu`: ScaledScreen 공통 펼침 메뉴, 선택/키보드/스크롤 모달 입력.
+- `ResponsiveLayout`: 순수 배율 계산, 앵커 변위, 링크 순환/누락 처리와 ID 재매핑.
+- `ResponsiveRuntime`: 페이지 ScrollScene 블록과 유효 뷰포트 크기를 기준으로 배치 캐시.
+- `ResponsivePanel`: GUI 배율 및 개별/일괄 앵커 편집. 런타임 좌표만 변환하고 저장 원본은 유지.
+- `ScrollScene.Region`: 앵커 마커 이동, 콘텐츠/클립/스크롤바/포인터 좌표 일치.

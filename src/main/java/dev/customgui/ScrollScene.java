@@ -87,10 +87,10 @@ final class ScrollScene {
     static final class Region {
         final Block block;
         final Box outer, clip;
-        final int maxX, maxY, offsetX, offsetY;
+        final int maxX, maxY, offsetX, offsetY, shiftX, shiftY;
         final Bar horizontal, vertical;
 
-        Region(Block block, Box outer, Box clip, int maxX, int maxY, int ox, int oy, Bar horizontal, Bar vertical) {
+        Region(Block block, Box outer, Box clip, int maxX, int maxY, int ox, int oy, Bar horizontal, Bar vertical, int shiftX, int shiftY) {
             this.block = block;
             this.outer = outer;
             this.clip = clip;
@@ -98,16 +98,17 @@ final class ScrollScene {
             this.maxY = maxY;
             this.offsetX = ox;
             this.offsetY = oy;
+            this.shiftX=shiftX;this.shiftY=shiftY;
             this.horizontal = horizontal;
             this.vertical = vertical;
         }
 
         int x(Element e) {
-            return e.x - offsetX;
+            return e.x - offsetX + shiftX;
         }
 
         int y(Element e) {
-            return e.y - offsetY;
+            return e.y - offsetY + shiftY;
         }
 
         boolean hitClip(double x, double y) {
@@ -116,8 +117,8 @@ final class ScrollScene {
 
         boolean draws(Element e) {
             Box b = block.drawBounds.get(e);
-            return !e.runtimeHidden && b != null && clip.w > 0 && clip.h > 0 && b.x - offsetX < clip.right() && b.right() - offsetX > clip.x && b.y - offsetY < clip.bottom()
-                && b.bottom() - offsetY > clip.y;
+            return !e.runtimeHidden && b != null && clip.w > 0 && clip.h > 0 && b.x - offsetX + shiftX < clip.right() && b.right() - offsetX + shiftX > clip.x && b.y - offsetY + shiftY < clip.bottom()
+                && b.bottom() - offsetY + shiftY > clip.y;
         }
 
         Bar barAt(double x, double y) {
@@ -129,6 +130,7 @@ final class ScrollScene {
         }
     }
 
+    java.util.function.Function<Element,ResponsiveLayout.Shift> placement=a->ResponsiveLayout.Shift.ZERO;
     private Layout layout;
     private int page = Integer.MIN_VALUE;
     private List<Block> blocks = List.of();
@@ -270,7 +272,8 @@ final class ScrollScene {
 
     Region region(Block b) {
         Element p = b.element;
-        int w = size(p.w), h = size(p.h), x = coord(p.x), y = coord(p.y);
+        var shift=placement.apply(p);
+        int w = size(p.w), h = size(p.h), x = coord(p.x)+shift.x(), y = coord(p.y)+shift.y();
         Box outer = new Box(x, y, w, h);
         // Auto sizing runs over content bounds at offset zero (including rotated children).
         int cw = Math.max(b.autoWidth, clamp(p.scrollContentW, 0, LIMIT));
@@ -299,7 +302,7 @@ final class ScrollScene {
         int ox = (int) Math.round(o.x), oy = (int) Math.round(o.y);
         Bar horizontal = hor ? bar(false, new Box(x, clip.bottom(), clip.w, barH), cw, clip.w, ox, maxX) : null;
         Bar vertical = v ? bar(true, new Box(clip.right(), y, barW, clip.h), ch, clip.h, oy, maxY) : null;
-        return new Region(b, outer, clip, maxX, maxY, ox, oy, horizontal, vertical);
+        return new Region(b, outer, clip, maxX, maxY, ox, oy, horizontal, vertical,shift.x(),shift.y());
     }
 
     boolean wheel(Layout l, int page, double x, double y, double delta, boolean shift) {

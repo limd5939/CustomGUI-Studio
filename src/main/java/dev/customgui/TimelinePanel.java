@@ -44,24 +44,29 @@ final class TimelinePanel extends Studio.ScaledScreen {
         for(var a:senders)if(draft.source.equals(a.mediaId))return a.layerName.isBlank()?a.value:a.layerName;
         return "연결 버튼 없음";
     }
-    private void cycleSender(){
-        if(!"button".equals(draft.trigger)||senders.isEmpty())return;
-        int i=-1;for(int j=0;j<senders.size();j++)if(draft.source.equals(senders.get(j).mediaId))i=j;
-        draft.source=i+1>=senders.size()?"":senders.get(i+1).mediaId;
+    private void chooseSender(int x,int y,int w){
+        if(!"button".equals(draft.trigger)||!read())return;
+        var labels=new java.util.ArrayList<String>();labels.add("모든 버튼");
+        int selected=0;
+        for(int i=0;i<senders.size();i++){
+            var a=senders.get(i);labels.add((a.layerName.isBlank()?a.value:a.layerName)+" · "+(i+1));
+            if(a.mediaId.equals(draft.source))selected=i+1;
+        }
+        openChoices(labels,selected,x,y,w,19,k->{draft.source=k==0?"":senders.get(k-1).mediaId;rebuildWidgets();});
     }
     private boolean alpha(){return TimelineRuntime.alpha(element);}
     @Override protected void init(){
         setupUi();int x=px()+10,y=py(),w=pw()-20,h=(w-4)/2,t=(w-8)/3,q=(w-12)/4;
         int trigger=TimelineMotion.TRIGGERS.indexOf(draft.trigger);
         btn("타임라인: "+(draft.enabled?"ON":"OFF"),x,y+22,h,()->change(()->draft.enabled=!draft.enabled));
-        btn(TimelineMotion.TRIGGER_LABELS.get(trigger)+"  ›",x+h+4,y+22,h,()->change(()->draft.trigger=TimelineMotion.TRIGGERS.get((trigger+1)%TimelineMotion.TRIGGERS.size())));
-        btn(font.plainSubstrByWidth(sender(),t-10)+" ›",x,y+44,t,()->change(this::cycleSender));
+        btn(TimelineMotion.TRIGGER_LABELS.get(trigger)+"  ▾",x+h+4,y+22,h,()->{if(read())openChoices(TimelineMotion.TRIGGER_LABELS,trigger,x+h+4,y+22,h,19,k->{draft.trigger=TimelineMotion.TRIGGERS.get(k);rebuildWidgets();});});
+        btn(font.plainSubstrByWidth(sender(),t-10)+" ▾",x,y+44,t,()->chooseSender(x,y+44,t));
         btn(draft.hold?"종료 값 유지":"원상 복귀",x+t+4,y+44,t,()->change(()->draft.hold=!draft.hold));
         btn(draft.conditional()?"조건 설정 •":"조건 설정",x+2*(t+4),y+44,t,()->{if(read())minecraft.setScreen(new TimelineConditionPanel(this,draft));});
         var c=draft.tracks[track];
         btn(TimelineMotion.LABELS[track]+": "+(c.enabled?"ON":"OFF"),x,y+151,q,()->change(()->c.enabled=!c.enabled));
         int curve=ElementMotion.CURVES.indexOf(c.easing);
-        btn(ElementMotion.CURVE_LABELS.get(curve)+" ›",x+q+4,y+151,q,()->change(()->c.easing=ElementMotion.CURVES.get((curve+1)%ElementMotion.CURVES.size())));
+        btn(ElementMotion.CURVE_LABELS.get(curve)+" ▾",x+q+4,y+151,q,()->{if(read())openChoices(ElementMotion.CURVE_LABELS,curve,x+q+4,y+151,q,19,k->{c.easing=ElementMotion.CURVES.get(k);rebuildWidgets();});});
         btn("키프레임 "+c.keys.size(),x+2*(q+4),y+151,q,()->{if(read())minecraft.setScreen(new KeyframePanel(this,draft,track));});
         btn("초기화",x+3*(q+4),y+151,q,()->{draft.tracks[track]=new TimelineMotion.Track(track);rebuildWidgets();});
         String[] names={"시작 ms","시간 ms","시작 값","끝 값"};int[] n={c.start,c.duration,c.from,c.to};
@@ -69,7 +74,7 @@ final class TimelinePanel extends Studio.ScaledScreen {
             fields[i]=new StudioField(font,x+i*(q+4),y+184,q,17,Component.literal(names[i]));
             fields[i].setMaxLength(6);fields[i].setValue(Integer.toString(n[i]));addRenderableWidget(fields[i]);
         }
-        btn("슬롯 "+(slot+1)+" ›",x,y+207,q,()->change(()->slot=(slot+1)%3));
+        btn("슬롯 "+(slot+1)+" ▾",x,y+207,q,()->{if(read())openChoices(List.of("슬롯 1","슬롯 2","슬롯 3"),slot,x,y+207,q,19,k->{slot=k;rebuildWidgets();});});
         btn("프리셋 저장",x+q+4,y+207,q,()->{if(read())try{TimelinePresets.save(slot,draft);status="프리셋 저장 완료";}catch(Exception e){status="프리셋 저장 실패";}});
         btn("불러오기",x+2*(q+4),y+207,q,()->{if(read())try{var p=TimelinePresets.load(slot);if(p==null)status="빈 프리셋";else{draft=p;status="프리셋 불러옴";rebuildWidgets();}}catch(Exception e){status="프리셋 읽기 실패";}});
         btn("샘플 재생",x+3*(q+4),y+207,q,()->{if(read())minecraft.setScreen(new TimelineSample(this,draft.clean(),alpha()));});
