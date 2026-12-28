@@ -201,6 +201,7 @@ public class Studio {
         DesignData.State[] designStates;
         DesignData.Tip tooltipDesign;
         ElementMotion.Settings motion;
+        TimelineMotion.Settings timeline;
         ArrayList<EventStep> events = new ArrayList<>();
         transient boolean runtimeHidden = false, runtimeDisabled = false, dynamicTemplateHidden = false, dynamicGenerated = false;
         String dynamicSource = "", dynamicTemplate = "";
@@ -2308,6 +2309,7 @@ public class Studio {
         }
 
         void dynamicNotice(String kind, String text, String title, String count) {
+            if (preview) motionRuntime.timeline.notice(kind, motionTime());
             NoticeStyle style = NoticeStyle.from(l.notice);
             activeNoticeStyle = style;
             dynamicMessage = style.format(kind, text, title, count);
@@ -2444,6 +2446,15 @@ public class Studio {
             if (!GroupMotionRuntime.eligible(l,f)) { status = "스크롤 그룹은 전체 연출만 지원합니다"; return; }
             apply();
             minecraft.setScreen(new SceneMotionPanel(this,f));
+        }
+
+        void openTimeline() {
+            if (tradeRoot != null || selected == null || !ElementMotion.supports(selected.type)) {
+                status="타임라인을 사용할 요소를 선택하세요";
+                return;
+            }
+            apply();
+            minecraft.setScreen(new TimelinePanel(this,selected));
         }
 
         void openMotion() {
@@ -2824,6 +2835,7 @@ public class Studio {
                 Element c = G.fromJson(G.toJson(a), Element.class);
                 c.mediaId = ids.get(a.mediaId);
                 c.mediaTarget = remapTargets(c.mediaTarget, ids);
+                TimelineMotion.remap(c.timeline, ids);
                 if (!c.layerGroup.isBlank())
                     c.layerGroup = folders.computeIfAbsent(c.layerGroup, k -> UUID.randomUUID().toString());
                 if (!c.dynamicTemplate.isBlank()) {
@@ -2864,6 +2876,7 @@ public class Studio {
                     a.layerGroup = groupIds.computeIfAbsent(a.layerGroup, k -> UUID.randomUUID().toString());
                 a.mediaId = ids.get(a.mediaId);
                 a.mediaTarget = remapTargets(a.mediaTarget, ids);
+                TimelineMotion.remap(a.timeline, ids);
                 a.stockId = "";
                 a.dynamicSource = "";
                 a.dynamicTemplate = "";
@@ -3866,6 +3879,7 @@ public class Studio {
                 b.layerGroupName = folder(b.layerGroup).name;
                 b.mediaId = media.get(a.mediaId);
                 b.mediaTarget = remapTargets(a.mediaTarget, media);
+                TimelineMotion.remap(b.timeline,media);
                 b.stockId = "";
                 if (!b.dynamicTemplate.isBlank()) {
                     b.dynamicTemplate = ids.getOrDefault(b.dynamicTemplate, "");
@@ -4704,6 +4718,7 @@ public class Studio {
                     apply();
                     minecraft.setScreen(new DesignWorkspace(this, true));
                 }), new MenuEntry("선택 요소 연출 / 조건", "settings", "", this::openMotion),
+                new MenuEntry("애니메이션 타임라인", "settings", "", this::openTimeline),
                 new MenuEntry("GUI 전체 전환 연출", "settings", "", () -> {
                     if (tradeRoot != null) return;
                     apply();
@@ -4751,7 +4766,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.5", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.6", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5325,7 +5340,9 @@ public class Studio {
                     checkpoint();
                     Element a = G.fromJson(G.toJson(selected), Element.class);
                     a.stockId = "";
+                    String oldId=a.mediaId;
                     a.mediaId = UUID.randomUUID().toString();
+                    if(oldId!=null)TimelineMotion.remap(a.timeline,Map.of(oldId,a.mediaId));
                     if (ScrollScene.isScroll(a)) {
                         Folder f = new Folder();
                         f.id = UUID.randomUUID().toString();
@@ -5471,8 +5488,8 @@ public class Studio {
                 motion = motionRuntime.paint(a, x, y, lx, ly, hoverAllowed,
                     org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(), 0) == 1);
                 if (!motion.draw()) return;
-                lx = motion.inverseX(lx, centerX);
-                ly = motion.inverseY(ly, centerY);
+                double[] inverse = motion.inverse(lx,ly,centerX,centerY);
+                lx=inverse[0];ly=inverse[1];
                 hoverAllowed &= motion.interactive();
             }
             // Item models and video use independent render pipelines; they retain geometric motion only.
@@ -5996,14 +6013,15 @@ public class Studio {
         boolean previewAction(Element a, double lx, double ly, int ax, int ay, List<Element> frameElements) {
             var motion = motionRuntime.click(a);
             if (motion == null) return false;
-            lx = motion.inverseX(lx, ax + a.w / 2.0);
-            ly = motion.inverseY(ly, ay + a.h / 2.0);
+            double[] inverse=motion.inverse(lx,ly,ax+a.w/2.0,ay+a.h/2.0);
+            lx=inverse[0];ly=inverse[1];
             double[] point = localPoint(a, lx, ly, ax, ay, a.w, a.h);
             double rx = point[0] - ax, ry = point[1] - ay;
             if (rx < 0 || ry < 0 || rx >= a.w || ry >= a.h)
                 return false;
             if (a.runtimeDisabled)
                 return true;
+            boolean timelineFired=motionRuntime.timeline.click(a,motionTime());
             if (PlayerElements.is(a)) {
                 if ("inventory".equals(a.type) && a.inventoryHotbarClick && minecraft.player != null && !minecraft.player.isSpectator()) {
                     int slot = PlayerInventoryLayout.hotbarAt(a.inventoryMode, a.inventoryIndex, ax, ay, a.w, a.h,
@@ -6044,7 +6062,7 @@ public class Studio {
                 return true;
             }
             if (a.type.equals("text") || a.type.equals("image"))
-                return false;
+                return timelineFired;
             if (a.type.equals("button") && a.targetPage != 0) {
                 int nextPage = Math.max(1, Math.min(l.pages, a.targetPage == - 1 ? currentPage - 1 : a.targetPage == - 2 ? currentPage + 1 : a.targetPage));
                 if (nextPage != currentPage && !sceneMotion.page(nextPage, motionTime())) {
@@ -6058,9 +6076,9 @@ public class Studio {
                 return true;
             }
             if (a.type.equals("slot"))
-                return false;
+                return timelineFired;
             if (a.type.equals("button") && a.command.isBlank())
-                return false;
+                return timelineFired;
             if (parent == null && a.type.equals("button") && !a.command.startsWith("trade:") && !a.command.isBlank() && minecraft.player != null) {
                 String cmd = a.command.startsWith("/") ? a.command.substring(1) : a.command;
                 minecraft.player.connection.sendCommand(cmd);
@@ -6436,8 +6454,8 @@ public class Studio {
             if (b == 0 && sliderDrag != null) {
                 var motion = motionRuntime.click(sliderDrag);
                 if (motion == null) return true;
-                double lx = motion.inverseX((x - bx()) / scale(), sliderDragX + sliderDrag.w/2.0);
-                double ly = motion.inverseY((y - by()) / scale(), sliderDragY + sliderDrag.h/2.0);
+                double[] inverse=motion.inverse((x-bx())/scale(),(y-by())/scale(),sliderDragX+sliderDrag.w/2.0,sliderDragY+sliderDrag.h/2.0);
+                double lx=inverse[0],ly=inverse[1];
                 double[] p = localPoint(sliderDrag, lx, ly, sliderDragX, sliderDragY,
                     sliderDrag.w, sliderDrag.h);
                 sliderSet(sliderDrag, l.elements.stream().filter(this::visible).toList(), p[0] - sliderDragX, p[1] - sliderDragY,

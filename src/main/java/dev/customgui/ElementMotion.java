@@ -79,12 +79,18 @@ final class ElementMotion {
         return s.invert ? !result : result;
     }
 
-    record Frame(double dx, double dy, double scale, boolean draw, boolean interactive, double opacity) {
+    record Frame(double dx, double dy, double scale, boolean draw, boolean interactive, double opacity, double angle) {
+        Frame(double dx,double dy,double scale,boolean draw,boolean interactive,double opacity){this(dx,dy,scale,draw,interactive,opacity,0);}
         Frame(double dx,double dy,double scale,boolean draw,boolean interactive){this(dx,dy,scale,draw,interactive,1);}
 
         static final Frame IDENTITY = new Frame(0, 0, 1, true, true);
         double inverseX(double x, double center) { return center + (x - center - dx) / scale; }
         double inverseY(double y, double center) { return center + (y - center - dy) / scale; }
+        double[] inverse(double x,double y,double cx,double cy) {
+            double a=Math.toRadians(angle), c=Math.cos(a),s=Math.sin(a);
+            double u=(x-cx-dx)/scale,v=(y-cy-dy)/scale;
+            return new double[]{cx+u*c+v*s,cy-u*s+v*c};
+        }
     }
 
     static final class State {

@@ -11,6 +11,7 @@ final class MotionRuntime {
     private record Active(ElementMotion.Settings config, ElementMotion.State state) {}
     private IdentityHashMap<Element, Active> active = new IdentityHashMap<>();
     private final IdentityHashMap<Element, ElementMotion.Frame> painted = new IdentityHashMap<>();
+    final TimelineRuntime timeline = new TimelineRuntime();
     private final GroupMotionRuntime groups = new GroupMotionRuntime();
     private int page = Integer.MIN_VALUE;
     private long now;
@@ -39,6 +40,7 @@ final class MotionRuntime {
         now = System.nanoTime() / 1_000_000L;
         context = null;
         groups.begin(page,elements,layout,now);
+        timeline.begin(page,elements,now);
         IdentityHashMap<Element, Active> next = null;
         for (Element a : elements) {
             if (!configured(a)) continue;
@@ -55,17 +57,23 @@ final class MotionRuntime {
         else active = next;
     }
 
-    boolean animated(Element a) { return configured(a) || groups.contains(a); }
+    boolean animated(Element a) { return configured(a) || groups.contains(a) || timeline.contains(a); }
 
     ElementMotion.Frame paint(Element a, int x, int y, double lx, double ly, boolean hoverAllowed, boolean pressed) {
         Active v = active.get(a);
         double cx = x + a.w / 2.0, cy = y + a.h / 2.0;
         var group = groups.frame(a,cx,cy);
-        if (v == null) { if(groups.contains(a))painted.put(a,group);return group; }
-        var base = GroupMotionRuntime.combine(group,v.state.base(v.config,now));
+        var track = timeline.frame(a);
+        if (v == null) {
+            var combined=GroupMotionRuntime.combine(group,track);
+            if(animated(a))painted.put(a,combined);
+            return combined;
+        }
+        var base = GroupMotionRuntime.combine(group,TimelineMotion.compose(v.state.base(v.config,now),track));
+        double[] point=base.inverse(lx,ly,cx,cy);
         boolean hover = hoverAllowed && !a.runtimeDisabled && base.interactive()
-            && Studio.rotatedHit(a, base.inverseX(lx, cx), base.inverseY(ly, cy), x, y, a.w, a.h);
-        var frame = GroupMotionRuntime.combine(group,v.state.frame(v.config, hover, pressed, now));
+            && Studio.rotatedHit(a,point[0],point[1],x,y,a.w,a.h);
+        var frame = GroupMotionRuntime.combine(group,TimelineMotion.compose(v.state.frame(v.config, hover, pressed, now),track));
         painted.put(a, frame);
         return frame;
     }
@@ -79,11 +87,12 @@ final class MotionRuntime {
     }
 
     static void transform(GuiGraphics g, ElementMotion.Frame f, double cx, double cy) {
-        if (f.dx() == 0 && f.dy() == 0 && f.scale() == 1) return;
+        if (f.dx() == 0 && f.dy() == 0 && f.scale() == 1 && f.angle()==0) return;
         g.pose().translate(cx + f.dx(), cy + f.dy(), 0);
+        if(f.angle()!=0)g.pose().mulPose(com.mojang.math.Axis.ZP.rotationDegrees((float)f.angle()));
         g.pose().scale((float)f.scale(), (float)f.scale(), 1);
         g.pose().translate(-cx, -cy, 0);
     }
 
-    void clear() { groups.clear(); active.clear(); painted.clear(); page = Integer.MIN_VALUE; }
+    void clear() { timeline.clear(); groups.clear(); active.clear(); painted.clear(); page = Integer.MIN_VALUE; }
 }

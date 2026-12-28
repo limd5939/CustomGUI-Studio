@@ -75,7 +75,7 @@ final class GroupMotionRuntime {
     }
     static ElementMotion.Frame combine(ElementMotion.Frame group,ElementMotion.Frame element){
         return new ElementMotion.Frame(group.dx()+group.scale()*element.dx(),group.dy()+group.scale()*element.dy(),
-            group.scale()*element.scale(),group.draw()&&element.draw(),group.interactive()&&element.interactive(),element.opacity());
+            group.scale()*element.scale(),group.draw()&&element.draw(),group.interactive()&&element.interactive(),element.opacity(),element.angle());
     }
     void clear(){members.clear();page=Integer.MIN_VALUE;settled=false;}
 }

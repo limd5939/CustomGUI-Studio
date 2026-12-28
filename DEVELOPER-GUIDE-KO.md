@@ -117,3 +117,10 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `SceneMotionPanel`, `MotionSample`: 설정 초안과 샘플 재생. 적용 전 영구 모델을 바꾸지 않음.
 - `Layout.sceneMotion`, `Folder.motion`, `ElementMotion.Settings.easing`: 기존 JSON 호환(미설정 시 연출 없음/기존 smooth).
 - 미리보기/실사용 전환 중 입력 보호; GUI 세계 배경과 이벤트 알림은 고정. 스크롤 그룹은 전체 GUI 연출만 지원.
+
+### 0.9.8.6: Timeline & Event Motion
+- `TimelineMotion`: 5-track settings, sanitized values, deterministic math and playback state. `Element.timeline` 없으면 기존 동작 유지.
+- `TimelineRuntime`: 렌더 시 활성 요소 캐시. 페이지 진입, 클릭, 기존 서버 알림 분류에서만 재생 신호를 받음. 서버 명령/거래 재발행 없음.
+- `MotionRuntime`: 기존 기본 애니메이션, 개별 타임라인, 그룹 변환 합성. 회전 포함 좌표 역변환으로 클릭 위치 계산.
+- `TimelinePanel`, `TimelineSample`: 트랙 시작/길이 편집, 시각적 바 드래그, 샘플 재생·탐색.
+- `TimelinePresets`: 로컬 3개 슬롯. 저장 시 GUI 종속 버튼 ID 제외. 복사/복제 시 함께 복사한 버튼의 ID 재연결.
