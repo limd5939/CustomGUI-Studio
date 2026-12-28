@@ -7,13 +7,13 @@ import net.minecraft.client.gui.Font;
 import org.lwjgl.glfw.GLFW;
 
 /** Popup choice list. One active menu per screen; pointer and keyboard never fall through. */
-final class ChoiceMenu {
+final class PopupChoiceMenu {
     private final List<String> labels;
     private final IntConsumer chosen;
     private final int selected,x,y,w,rows;
     private int first,focus;
     static final int ROW=19;
-    ChoiceMenu(List<String> choices,int selected,int ax,int ay,int aw,int ah,int sw,int sh,Font font,IntConsumer chosen){
+    PopupChoiceMenu(List<String> choices,int selected,int ax,int ay,int aw,int ah,int sw,int sh,Font font,IntConsumer chosen){
         labels=List.copyOf(choices);this.chosen=chosen;this.selected=selected;
         focus=Math.max(0,Math.min(labels.size()-1,selected));
         rows=Math.min(labels.size(),Math.max(1,Math.min(9,(sh-12)/ROW)));

@@ -657,11 +657,11 @@ public class Studio {
         }
 
         float uiFactor = 1f;
-        private ChoiceMenu choiceMenu;
+        private PopupChoiceMenu choiceMenu;
 
         void openChoices(List<String> labels,int selected,int x,int y,int w,int h,java.util.function.IntConsumer chosen) {
             if(labels==null||labels.isEmpty())return;
-            choiceMenu=new ChoiceMenu(labels,selected,x,y,w,h,width,height,font,chosen);
+            choiceMenu=new PopupChoiceMenu(labels,selected,x,y,w,h,width,height,font,chosen);
         }
         private void chooseChoice(int index){
             var menu=choiceMenu;choiceMenu=null;
@@ -4829,7 +4829,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.8", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.8.1", "",
                     "", null));
             };
             if (!shopEnabled())

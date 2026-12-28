@@ -1,0 +1,6 @@
+Custom GUI Studio 0.9.8.8.1 — Compile Fix
+
+기존 Studio.ChoiceMenu와 새 펼침 메뉴 ChoiceMenu의 Java 이름 충돌을 수정했습니다.
+새 메뉴의 이름은 PopupChoiceMenu이며 기존 선택 화면은 변경하지 않습니다.
+0.9.8.8 기능과 저장 형식 및 동기화 프로토콜은 유지됩니다.
+BUILD.bat 실행 후 OUTPUT/customgui-0.9.8.8.1.jar를 서버와 클라이언트에 적용하세요.

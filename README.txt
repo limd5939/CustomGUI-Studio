@@ -1,4 +1,4 @@
-Custom GUI Studio 0.9.8.8 — Responsive & Choice Menu Test
+Custom GUI Studio 0.9.8.8.1 — Responsive & Choice Menu Test
 Forge 1.20.1 / Mohist / JDK 17.
 See START-HERE.txt, QUEST-AUTHORING-KO.txt and ADDON-MODULES-KO.txt.
 Run BUILD.bat to export the core mod JAR to OUTPUT.
