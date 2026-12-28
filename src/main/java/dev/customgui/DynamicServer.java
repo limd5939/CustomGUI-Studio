@@ -53,8 +53,16 @@ final class DynamicServer {
         for (var v : arr)
             try {
                 var p = v.getAsJsonObject();
-                items.add(new ShopCatalog.Product(str(p, "id", ""), str(p, "title", ""), str(p, "itemId", ""), num(p, "quantity",
-                    0), num(p, "price", 0), str(p, "side", "")));
+                String currency = str(p, "currency", "emerald");
+                boolean money = !"emerald".equals(currency);
+                items.add(new ShopCatalog.Product(str(p, "id", ""), str(p, "title", ""), str(p, "itemId", ""),
+                    Integer.parseInt(str(p, "quantity", "0")), money ? 1 : Integer.parseInt(str(p, "price", "0")),
+                    str(p, "side", ""), currency,
+                    money ? Long.parseLong(str(p, "buyPrice", "-1")) : 100,
+                    money ? Long.parseLong(str(p, "sellPrice", "-1")) : 50,
+                    money ? Integer.parseInt(str(p, "maxUnits", "0")) : 1,
+                    money ? Integer.parseInt(str(p, "personalLimit", "0")) : 0,
+                    money ? Integer.parseInt(str(p, "globalLimit", "0")) : 0));
             } catch (RuntimeException ignored) {}
         return ShopCatalog.sanitize(items);
     }
@@ -151,8 +159,9 @@ final class DynamicServer {
             var context = new DynamicListApi.Context(player.getUUID(), player.getGameProfile().getName(), name, group);
             String source = str(e, "dynamicSource", "");
             int allowed = Math.min(limit, remaining);
-            var resolved = remaining <= 0 ? DynamicRouter.empty("데이터 표시 한도 도달") : catalog.resolve(source, context, allowed,
-                products, quests);
+            var resolved = remaining <= 0 ? DynamicRouter.empty("데이터 표시 한도 도달")
+                : ShopCatalog.SOURCE.equals(source) ? CatalogShop.resolve(catalog, layout, player, context, allowed, products)
+                : catalog.resolve(source, context, allowed, products, quests);
             var snapshot = resolved.snapshot();
             if (DynamicListApi.DEMO.equals(source))
                 snapshot = DynamicListApi.markSelected(snapshot, session.demoSelected.get(key));
@@ -296,7 +305,10 @@ final class DynamicServer {
                     quests = position(quests(ServerEconomy.layout(packet.name())), p);
                 } catch (Exception ignored) {}
             }
-            var result = new DynamicRouter.Catalog().resolve(source, context, BindingData.MAX_SAMPLES, products, quests).snapshot();
+            var catalog = new DynamicRouter.Catalog();
+            var result = (ShopCatalog.SOURCE.equals(source)
+                ? CatalogShop.resolve(catalog, ServerEconomy.layout(packet.name()), p, context, BindingData.MAX_SAMPLES, products)
+                : catalog.resolve(source, context, BindingData.MAX_SAMPLES, products, quests)).snapshot();
             var snapshot = BindingData.safeSample(result);
             var response = new JsonObject();
             response.addProperty("source", source);
@@ -324,7 +336,7 @@ final class DynamicServer {
             return;
         String name = packet.name();
         String[] values = new String(packet.data(), java.nio.charset.StandardCharsets.UTF_8).split("\n", - 1);
-        if (values.length != (packet.kind() == 21 ? 3 : 1))
+        if (packet.kind() == 21 ? (values.length != 3 && values.length != 6) : values.length != 1)
             return;
         var session = DynamicSessions.get(player.getUUID());
         long now = System.nanoTime();
@@ -355,16 +367,34 @@ final class DynamicServer {
             notice(player, name, session.token, "현재 목록에서 선택할 수 없는 항목");
             return;
         }
-        var result = DynamicRouter.activate(b.provider(), b.context(), values[2], b.limit(), b.identity(), b.products(),
-            position(b.quests(), player));
+        ShopCatalog.Product product = ShopCatalog.SOURCE.equals(b.provider())
+            ? b.products().stream().filter(v -> v.id().equals(values[2])).findFirst().orElse(null) : null;
+        boolean money = product != null && product.money();
+        int units = 1;
+        boolean buy = product != null && product.buys();
+        DynamicListApi.ClickResult result;
+        if (money) {
+            if (values.length != 6 || !Set.of("buy", "sell").contains(values[3])
+                    || !values[4].matches("[0-9]{1,4}") || !Set.of("vault", "internal").contains(values[5])) {
+                notice(player, name, session.token, "거래 설정을 확인하세요");
+                return;
+            }
+            units = Integer.parseInt(values[4]);
+            buy = "buy".equals(values[3]);
+            result = CatalogShop.trade(player, name, ServerEconomy.layout(name), b.identity(), product, buy, units, values[5]);
+        } else {
+            if (values.length != 3) return;
+            result = DynamicRouter.activate(b.provider(), b.context(), values[2], b.limit(), b.identity(), b.products(),
+                position(b.quests(), player));
+        }
         if (result.accepted() && DynamicListApi.DEMO.equals(b.provider()))
             session.demoSelected.put(values[1], values[2]);
         String kind = result.accepted() ? "success" : "error";
         String title = "", count = "";
         if (ShopCatalog.SOURCE.equals(b.provider())) {
-            for (var product : b.products()) if (product.id().equals(values[2])) {
-                title = product.title(); count = Integer.toString(product.quantity());
-                if (result.accepted()) kind = "sell".equals(product.side()) ? "sell" : "buy";
+            for (var offer : b.products()) if (offer.id().equals(values[2])) {
+                title = offer.title(); count = Integer.toString(result.accepted() ? offer.quantity() * units : 0);
+                if (result.accepted()) kind = buy ? "buy" : "sell";
                 break;
             }
         } else if (QuestCatalog.SOURCE.equals(b.provider())) {

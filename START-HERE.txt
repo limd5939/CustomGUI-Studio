@@ -1,17 +1,17 @@
-Custom GUI Studio 0.9.9.0 — Icon & Template Sharing Test
+Custom GUI Studio 0.9.9.1 — Catalog Economy & ZIP Sharing Test
 Minecraft 1.20.1 / Forge 47.4.13 / Mohist 1.20.1 / JDK 17
 
-이번 버전은 아이콘 이중 윤곽 수정 및 예제 GUI / 공유 ZIP 관리 기능을 추가합니다. UPDATE-0.9.9.0-KO.txt를 먼저 읽어 주세요.
+이번 버전은 상품별 경제 설정 및 공유 ZIP 전용 가져오기를 추가합니다. UPDATE-0.9.9.1-KO.txt를 먼저 읽어 주세요.
 
 1. config/customgui 및 서버 GUI/재고/경제/퀘스트 완료 데이터를 백업합니다.
 2. ZIP 전체를 새로운 폴더에 압축 해제한 뒤 JDK 17로 BUILD.bat 실행.
-3. OUTPUT/customgui-0.9.9.0.jar를 서버와 클라이언트 mods 양쪽에 같은 버전으로 교체합니다.
+3. OUTPUT/customgui-0.9.9.1.jar를 서버와 클라이언트 mods 양쪽에 같은 버전으로 교체합니다.
 4. 선택 애드온: 서버 plugins 폴더에만 설치.
    상점: OUTPUT/CustomGUI-Shop-0.3.0.jar (이전 상점 JAR 제거)
    퀘스트: OUTPUT/CustomGUI-Quest-0.5.0.jar (이전 퀘스트 플러그인 JAR 제거)
    현재 0.3.0 / 0.5.0 사용 중이면 애드온 교체 불필요. 애드온 없이 코어 단독 사용 가능.
    SDK JAR은 개발자용이므로 plugins/mods에 넣지 않습니다.
-5. 서버 재시작 후 OP로 /cgui manage > 예제 / 공유 ZIP에서 광물 상점 또는 여행 지도를 선택하고 Ctrl+S로 서버에 적용합니다. 기존 GUI 편집은 /cgui edit <GUI이름>. 등록된 퀘스트 플러그인이 없으면 퀘스트 도구가 숨겨집니다.
+5. 서버 재시작 후 OP로 /cgui manage > 공유 ZIP 가져오기에서 imports 폴더의 ZIP을 선택하고 Ctrl+S로 서버에 적용합니다. 예제 파일은 모드에 포함하지 않습니다. 기존 GUI 편집은 /cgui edit <GUI이름>. 등록된 퀘스트 플러그인이 없으면 퀘스트 도구가 숨겨집니다.
 6. 왼쪽 흰색 퀘스트 아이콘 > 퀘스트 등록 / 편집.
    - 새 퀘스트 이름 입력.
    - 납품/보상 옆 아이템 선택 버튼을 누르면 검색 가능한 아이콘 목록이 열립니다.

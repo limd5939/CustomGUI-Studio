@@ -151,4 +151,14 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `TemplateGallery`는 Manager의 서버 이름 목록을 이용해 복사본을 생성한다. 기존 서버 권한/전송 계층을 재사용하며 직접 발행하지 않는다.
 - `Studio.importSharedZip`은 스트림과 예약 이름을 입력으로 받으며 기존 이미지 검사/이름 매핑을 적용한다. 명령과 이벤트 단계는 가져올 때 정리된다.
 - `SharedLayoutNames`: 이름 충돌 회피 로직, 독립 테스트.
-- `TOOLS/generate_examples.py`: 원본 예제 및 PNG 생성기. Pillow 설치 시 재생성 가능. `TOOLS/generate_editor_icons.py`는 새 아틀라스를 재생성한다. 빌드 과정에 Python은 필요 없다. `EXAMPLE-GUI`와 리소스의 ZIP이 동일해야 한다.
+- 0.9.9.1부터 예제 ZIP과 예제 생성기를 코어 배포 및 리소스에서 제외한다. `TOOLS/generate_editor_icons.py`는 아틀라스를 재생성한다. 빌드 과정에 Python은 필요 없다.
+
+
+### 0.9.9.1 동적 상품 경제
+- `ShopCatalog.Product`: 기존 price/side 기록은 에메랄드로 읽는다. currency=default|vault|internal이면 buyPrice/sellPrice와 maxUnits, personalLimit/globalLimit을 사용한다. 구매/판매 각각 또는 both.
+- `CatalogShop`: 애드온 등록/권한 확인 이후 코어에서 화폐 상품 스냅샷과 거래를 검증한다. 기존 에메랄드 상품만 bridge configuredRows/configuredClick으로 전달한다. 플러그인 0.3.0 그대로 사용.
+- `Bank` / `executeTrade` / `Stock`를 상품 슬롯과 공용화한다. 재고는 layout 이름 + 상품 ID 기반 UUID로 구분한다.
+- 동적 거래 패킷: 기존 token/container/rowId에 buy|sell, 묶음 수, 실제 backend(vault|internal)를 추가. 금액/상품/한도는 서버 정의만 사용한다. 자동 경제 전환 시 다른 화폐로 결제하지 않는다.
+- UI는 기존 Trade 공통 창을 재사용. 목록에 잔액, 구매가/판매가, 남은 재고 바인딩 추가. 템플릿 편집 미리보기에서는 실제 거래 없음.
+- 명시적 Vault는 Vault 및 등록된 경제 제공자가 필요하고, 실패 시 자체 화폐로 대체하지 않는다. EssentialsX Economy는 Vault 제공자로 연결. GUI 공통 방식 auto는 기존의 자체 화폐 fallback을 유지한다.
+- 네트워크 프로토콜 97: 서버 및 클라이언트 코어 동시 교체.

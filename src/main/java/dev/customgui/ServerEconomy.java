@@ -179,6 +179,18 @@ public final class ServerEconomy {
         if (item.isEmpty())
             throw new IOException("빈 상품");
         Bank bank = new Bank(p, mode(l));
+        executeTrade(p, item, q, price, buy, bank, stock);
+        try {
+            Files.writeString(ROOT.resolve("transactions.log"), java.time.Instant.now() + " " + p.getUUID() + " " + name + " " + index + " " + (buy ? "BUY" : "SELL") + " " + q + " " + price + "\n",
+                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException ex) {
+            msg(p, "거래 기록 저장 실패");
+        }
+        msg(p, "거래 완료 / 잔액: " + bank.balance());
+    }
+
+    /** Shared, server-thread inventory and bank transaction used for both slots and catalog rows. */
+    static void executeTrade(ServerPlayer p, ItemStack item, int q, long price, boolean buy, Bank bank, Stock stock) throws Exception {
         var inv = p.getInventory();
         int capacity = 0;
         for (var st : inv.items) {
@@ -192,8 +204,10 @@ public final class ServerEconomy {
         }
         if (capacity < q)
             throw new IOException(buy ? "인벤토리 공간 부족" : "아이템 부족");
-        if (buy && bank.balance() < price)
-            throw new IOException("잔액 부족");
+        if (buy) {
+            double balance = bank.balance();
+            if (!Double.isFinite(balance) || balance < price) throw new IOException("잔액 부족");
+        }
         var snapshot = new ArrayList<ItemStack>();
         for (var st : inv.items)
             snapshot.add(st.copy());
@@ -233,13 +247,6 @@ public final class ServerEconomy {
         }
         inv.setChanged();
         p.containerMenu.broadcastChanges();
-        try {
-            Files.writeString(ROOT.resolve("transactions.log"), java.time.Instant.now() + " " + p.getUUID() + " " + name + " " + index + " " + (buy ? "BUY" : "SELL") + " " + q + " " + price + "\n",
-                StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        } catch (IOException ex) {
-            msg(p, "거래 기록 저장 실패");
-        }
-        msg(p, "거래 완료 / 잔액: " + bank.balance());
     }
 
     static class Stock {

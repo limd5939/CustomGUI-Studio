@@ -63,8 +63,24 @@ final class DynamicClient {
         return true;
     }
 
+    DynamicListApi.Row row(String container, String id) {
+        var snapshot = owner.l.dynamicSnapshots.get(container);
+        return snapshot == null ? null : snapshot.rows().stream().filter(r -> r.id().equals(id)).findFirst().orElse(null);
+    }
+
     void click(Studio.Element a) {
-        if (!a.dynamicSelectable || a.dynamicRowId.isBlank())
+        if (a.dynamicRowId.isBlank()) return;
+        boolean catalog = owner.l.elements.stream().anyMatch(v -> ShopCatalog.SOURCE.equals(v.dynamicSource)
+            && "scroll".equals(v.type) && DynamicLayout.key(v).equals(a.dynamicContainer));
+        if (catalog && (a.dynamicSelectable || owner.parent != null) && AddonClient.shop()) {
+            var product = ShopCatalog.sanitize(owner.l.shopProducts).stream()
+                .filter(p -> p.id().equals(a.dynamicRowId) && p.money()).findFirst().orElse(null);
+            if (product != null) {
+                Minecraft.getInstance().setScreen(new Studio.Trade(owner, product, a.dynamicContainer));
+                return;
+            }
+        }
+        if (!a.dynamicSelectable)
             return;
         long now = System.nanoTime();
         if (lastClick != 0 && now - lastClick < 300_000_000L)
@@ -83,20 +99,38 @@ final class DynamicClient {
         Sync.NET.sendToServer(new Sync.Packet(21, owner.name, 0, 0, payload.getBytes(StandardCharsets.UTF_8)));
     }
 
+    boolean trade(String container, String id, boolean buy, int units, String backend) {
+        if (owner.parent != null || !Set.of("vault", "internal").contains(backend) || owner.l.dynamicToken == null || owner.l.dynamicToken.isBlank()) return false;
+        String payload = owner.l.dynamicToken + "\n" + container + "\n" + id + "\n" + (buy ? "buy" : "sell") + "\n" + units + "\n" + backend;
+        Sync.NET.sendToServer(new Sync.Packet(21, owner.name, 0, 0, payload.getBytes(StandardCharsets.UTF_8)));
+        return true;
+    }
+
     static void receive(Sync.Packet p) {
         if (Minecraft.getInstance().screen instanceof Studio.Editor e && e.preview && e.parent == null && e.name.equals(p.name()))
             e.dynamicClient.accept(p);
+        else if (Minecraft.getInstance().screen instanceof Studio.Trade t && t.catalogProduct != null
+                && t.owner.parent == null && t.owner.name.equals(p.name())) {
+            t.owner.dynamicClient.accept(p);
+            t.catalogSync();
+        }
     }
 
     void accept(Sync.Packet p) {
         try {
             if (p.kind() == 24) {
                 JsonObject j = JsonParser.parseString(new String(p.data(), StandardCharsets.UTF_8)).getAsJsonObject();
-                if (Objects.equals(owner.l.dynamicToken, j.get("token").getAsString()))
-                    owner.dynamicNotice(j.has("kind") ? j.get("kind").getAsString() : "info",
-                        DynamicListApi.clean(j.get("message").getAsString(), 160),
+                if (Objects.equals(owner.l.dynamicToken, j.get("token").getAsString())) {
+                    String message = DynamicListApi.clean(j.get("message").getAsString(), 160);
+                    owner.dynamicNotice(j.has("kind") ? j.get("kind").getAsString() : "info", message,
                         j.has("title") ? j.get("title").getAsString() : "",
                         j.has("count") ? j.get("count").getAsString() : "");
+                    if (Minecraft.getInstance().screen instanceof Studio.Trade t && t.owner == owner && t.catalogProduct != null) {
+                        t.status = message;
+                        t.pending = false;
+                        t.catalogAwaitRefresh = true;
+                    }
+                }
                 return;
             }
             if (p.index() == 0) {
@@ -134,6 +168,8 @@ final class DynamicClient {
                 }
             } else
                 pending = null;
+            if (Minecraft.getInstance().screen instanceof Studio.Trade t && t.owner == owner && t.catalogProduct != null)
+                t.catalogAwaitRefresh = false;
             if (manualPending) {
                 owner.dynamicNotice("목록 갱신 완료");
                 manualPending = false;

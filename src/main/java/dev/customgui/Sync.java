@@ -17,8 +17,8 @@ import java.util.zip.*;
 // Forge transport, layout validation, content-addressed media transfer and server dispatch.
 final class Sync {
     static final int CHUNK = 24000, MAX = 300 * 1024 * 1024;
-    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "96",
-        "96"::equals, "96"::equals);
+    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "97",
+        "97"::equals, "97"::equals);
 
     record Packet(int kind, String name, int index, int count, byte[] data) {}
 
@@ -722,8 +722,9 @@ final class Sync {
                 String id = new String(p.data, java.nio.charset.StandardCharsets.UTF_8);
                 if (!id.matches("[a-f0-9-]{36}") || (p.count != 1 && p.count != 2))
                     throw new IOException("재고 설정 오류");
-                boolean found = false;
-                for (var el : ServerEconomy.layout(p.name).getAsJsonArray("elements")) {
+                var savedLayout = ServerEconomy.layout(p.name);
+                boolean found = DynamicServer.products(savedLayout).stream().anyMatch(v -> v.money() && id.equals(v.stockId()));
+                for (var el : savedLayout.getAsJsonArray("elements")) {
                     var a = el.getAsJsonObject();
                     if (a.has("stockId") && id.equals(a.get("stockId").getAsString()))
                         found = true;

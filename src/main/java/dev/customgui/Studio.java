@@ -4840,7 +4840,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.0", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.1", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -10143,7 +10143,7 @@ public class Studio {
                 page = Math.min(Math.max(0, (names.size() - 1) / 6), page + 1);
                 rebuildWidgets();
             }, x + 45, height - 52, 40, 20));
-            addRenderableWidget(studioButton(Component.literal("예제 / 공유 ZIP"), b ->
+            addRenderableWidget(studioButton(Component.literal("공유 ZIP 가져오기"), b ->
                 minecraft.setScreen(new TemplateGallery(this)), x + 90, height - 52, 210, 20));
             name = new StudioField(font, x, height - 27, 200, 20, Component.literal("GUI 이름"));
             name.setMaxLength(64);
@@ -10189,6 +10189,10 @@ public class Studio {
 
         final Editor owner;
         final Element a;
+        ShopCatalog.Product catalogProduct;
+        String catalogContainer = "", catalogBackend = "", catalogBalance = "—", catalogCurrency = "";
+        boolean catalogAwaitRefresh;
+        long catalogSentAt;
         String status = "수량을 선택하세요";
         EditBox quantity;
         Button buyButton, sellButton;
@@ -10205,6 +10209,51 @@ public class Studio {
                 personalRemaining = a.personalLimit;
                 globalRemaining = a.globalLimit;
             }
+        }
+
+        Trade(Editor owner, ShopCatalog.Product product, String container) {
+            this(owner, catalogElement(product));
+            catalogProduct = product;
+            catalogContainer = container;
+            catalogSync();
+            if (owner.parent == null && catalogBackend.isBlank()) status = "경제 연동 또는 잔액 조회 확인 필요";
+        }
+
+        static Element catalogElement(ShopCatalog.Product p) {
+            Element e = new Element();
+            e.type = "slot"; e.value = p.itemId(); e.quantity = p.quantity();
+            e.buy = p.buys(); e.sell = p.sells(); e.buyPrice = p.buyPrice(); e.sellPrice = p.sellPrice();
+            e.maxUnits = p.maxUnits(); e.personalLimit = p.personalLimit(); e.globalLimit = p.globalLimit();
+            return e;
+        }
+
+        void catalogSync() {
+            if (catalogProduct == null) return;
+            if (owner.parent != null) {
+                catalogCurrency = ShopCatalog.currencyLabel(catalogProduct.currency());
+                return;
+            }
+            var row = owner.dynamicClient.row(catalogContainer, catalogProduct.id());
+            if (row == null) {
+                catalogBackend = ""; catalogBalance = "조회 실패"; return;
+            }
+            catalogBackend = row.fields().getOrDefault("backend", "");
+            catalogCurrency = row.fields().getOrDefault("currency", "");
+            catalogBalance = row.fields().getOrDefault("balance", "—");
+            personalRemaining = stockValue(row.fields().get("personal_stock"));
+            globalRemaining = stockValue(row.fields().get("server_stock"));
+        }
+
+        static long stockValue(String v) {
+            try { return Long.parseLong(v); } catch (Exception ignored) { return -1; }
+        }
+
+        String tradeBalance() {
+            return catalogProduct == null ? owner.balanceText() : catalogBalance + " " + catalogCurrency;
+        }
+
+        boolean tradeReady() {
+            return !pending && (catalogProduct == null || owner.parent != null || !catalogAwaitRefresh && !catalogBackend.isBlank());
         }
 
         int units() {
@@ -10274,15 +10323,26 @@ public class Studio {
         public void tick() {
             AddonClient.poll();
             if (!owner.shopEnabled()) {
-                onClose();
+                if (catalogProduct != null) minecraft.setScreen(owner);
+                else onClose();
                 return;
             }
             if (owner.parent == null && ++ ticks % 40 == 1) {
-                ClientSync.balance(owner.name);
-                ClientSync.stock(owner.name, owner.l.elements.indexOf(a));
+                if (catalogProduct != null) {
+                    owner.dynamicClient.request(false);
+                    owner.dynamicClient.tick();
+                    catalogSync();
+                } else {
+                    ClientSync.balance(owner.name);
+                    ClientSync.stock(owner.name, owner.l.elements.indexOf(a));
+                }
             }
-            if (pending && ticks % 100 == 0) {
+            if (pending && (catalogProduct != null ? System.nanoTime() - catalogSentAt >= 5_000_000_000L : ticks % 100 == 0)) {
                 pending = false;
+                if (catalogProduct != null) {
+                    catalogAwaitRefresh = true;
+                    owner.dynamicClient.request(false);
+                }
                 status = "서버 응답 확인 / 재시도 전 잔액 확인";
             }
         }
@@ -10296,8 +10356,18 @@ public class Studio {
                 status = "미리보기: 실제 거래 없음";
                 return;
             }
-            if (pending)
+            if (!tradeReady())
                 return;
+            if (catalogProduct != null) {
+                if (owner.dynamicClient.trade(catalogContainer, catalogProduct.id(), buy, units(), catalogBackend)) {
+                    pending = true;
+                    catalogSentAt = System.nanoTime();
+                    pendingBuy = buy;
+                    pendingCount = a.quantity * units();
+                    status = "서버 처리 중...";
+                }
+                return;
+            }
             int index = owner.l.elements.indexOf(a);
             if (index < 0)
                 return;
@@ -10336,6 +10406,7 @@ public class Studio {
         }
 
         String productName() {
+            if (catalogProduct != null) return catalogProduct.title();
             try {
                 return stack(a).getHoverName().getString();
             } catch (Exception ex) {
@@ -10347,15 +10418,15 @@ public class Studio {
             return v.replace("%product_name%", productName()).replace("%quantity%", "" + units()).replace("%buy_price%",
                 a.buy ? "" + a.buyPrice : "비활성").replace("%sell_price%", a.sell ? "" + a.sellPrice : "비활성").replace("%total_buy_price%",
                 a.buy ? "" + (a.buyPrice * units()) : "비활성").replace("%total_sell_price%", a.sell ? "" + (a.sellPrice * units()) : "비활성").replace("%balance%",
-                owner.balanceText()).replace("%server_stock%", rem(a.globalLimit, globalRemaining)).replace("%personal_stock%",
+                tradeBalance()).replace("%server_stock%", rem(a.globalLimit, globalRemaining)).replace("%personal_stock%",
                 rem(a.personalLimit, personalRemaining)).replace("%stock%", available() == Long.MAX_VALUE ? "무제한" : available() < 0 ? "조회 중" : "" + available()).replace("%stock_status%",
                 available() < 0 ? "조회 중" : available() == 0 ? "품절" : "구매 가능");
         }
 
         boolean enabled(Element e) {
             return switch (e.command) {
-                case "trade:buy" -> a.buy && !pending && available() >= (long) a.quantity * units();
-                case "trade:sell" -> a.sell && !pending;
+                case "trade:buy" -> a.buy && tradeReady() && available() >= (long) a.quantity * units();
+                case "trade:sell" -> a.sell && tradeReady();
                 default -> true;
             };
         }
@@ -10491,11 +10562,11 @@ public class Studio {
             g.renderOutline(x, y, 248, 248, 0xff465466);
             g.fill(x, y, x + 248, y + 3, 0xff70c9e8);
             g.drawString(font, title, x + 10, y + 13, 0xffe5edf5);
-            g.drawString(font, "잔액: " + owner.balanceText(), x + 10, y + 34, 0xffefcd80);
+            g.drawString(font, "잔액: " + tradeBalance(), x + 10, y + 34, 0xffefcd80);
             try {
                 var item = stack(a);
                 g.renderItem(item, x + 12, y + 55);
-                g.drawString(font, font.plainSubstrByWidth(item.getHoverName().getString(), 204), x + 34, y + 59, 0xffffffff);
+                g.drawString(font, font.plainSubstrByWidth(productName(), 204), x + 34, y + 59, 0xffffffff);
             } catch (Exception ignored) {}
             g.drawString(font, "묶음당 " + a.quantity + "개 / 총 " + (a.quantity * units()) + "개", x + 12, y + 78, 0xffaebdce);
             if (a.buy)
@@ -10509,10 +10580,10 @@ public class Studio {
                 g.drawString(font, "서버 남은 재고: " + (globalRemaining < 0 ? "조회 중" : globalRemaining + " / " + a.globalLimit),
                     x + 12, y + 104, 0xffefcd80);
             if (buyButton != null)
-                buyButton.active = !pending && (a.personalLimit <= 0 || personalRemaining >= ((long) a.quantity * units())) && (a.globalLimit <= 0
+                buyButton.active = tradeReady() && (a.personalLimit <= 0 || personalRemaining >= ((long) a.quantity * units())) && (a.globalLimit <= 0
                     || globalRemaining >= ((long) a.quantity * units()));
             if (sellButton != null)
-                sellButton.active = !pending;
+                sellButton.active = tradeReady();
             g.drawCenteredString(font, font.plainSubstrByWidth(status, 232), width / 2, y + 227, 0xffdbe5ef);
             super.render(g, mx, my, d);
             renderTradeNotice(g);
@@ -10533,6 +10604,7 @@ public class Studio {
         }
 
         public void onClose() {
+            if (catalogProduct != null && pending) { status = "거래 응답을 기다려 주세요."; return; }
             Runnable close = () -> minecraft.setScreen(owner.parent != null && owner.parent.tradeRoot != null ? owner.parent : owner);
             if (owner.l.confirmExit)
                 minecraft.setScreen(new ExitConfirm(this, close));

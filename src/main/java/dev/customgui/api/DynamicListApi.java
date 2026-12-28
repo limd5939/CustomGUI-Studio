@@ -168,7 +168,7 @@ public final class DynamicListApi {
             if (r.fields() != null) {
                 int checked = 0;
                 for (var e : r.fields().entrySet()) {
-                    if (++ checked > 64 || fields.size() >= 8)
+                    if (++ checked > 64 || fields.size() >= 12)
                         break;
                     if (e.getKey() != null && e.getKey().matches("[a-z0-9_]{1,24}"))
                         fields.put(e.getKey(), clean(e.getValue(), 128));

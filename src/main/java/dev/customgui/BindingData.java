@@ -39,7 +39,11 @@ final class BindingData {
             case "price" -> "가격";
             case "quantity" -> "수량";
             case "balance" -> "보유량";
-            case "currency" -> "교환 단위";
+            case "currency" -> "화폐 단위";
+            case "buy_price" -> "구매가";
+            case "sell_price" -> "판매가";
+            case "personal_stock" -> "인당 남은 재고";
+            case "server_stock" -> "서버 남은 재고";
             case "side" -> "거래 방향";
             case "progress" -> "진행도";
             case "status" -> "상태";

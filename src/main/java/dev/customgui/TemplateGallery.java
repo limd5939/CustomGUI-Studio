@@ -16,7 +16,7 @@ final class TemplateGallery extends Studio.ScaledScreen {
     private String status = "";
 
     TemplateGallery(Studio.Manager parent) {
-        super(Component.literal("예제 GUI / 공유 ZIP"));
+        super(Component.literal("공유 ZIP 가져오기"));
         this.parent = parent;
     }
 
@@ -25,7 +25,7 @@ final class TemplateGallery extends Studio.ScaledScreen {
     }
 
     private int left() { return (width - 300) / 2; }
-    private int top() { return (height - 244) / 2; }
+    private int top() { return (height - 210) / 2; }
 
     private void refresh() {
         try {
@@ -48,28 +48,23 @@ final class TemplateGallery extends Studio.ScaledScreen {
         setupUi();
         refresh();
         int x = left(), y = top();
-        button("광물 상점", x + 8, y + 39, 139, () -> open("cgui_mineral_shop", true));
-        button("여행 지도", x + 153, y + 39, 139, () -> open("cgui_travel_map", true));
         for (int i = 0; i < 4 && page * 4 + i < files.size(); i++) {
             String n = files.get(page * 4 + i);
             String shortName = font.plainSubstrByWidth(n, 195);
-            button(shortName, x + 8, y + 85 + 23 * i, 211, () -> open(n, false));
-            button("가져오기", x + 224, y + 85 + 23 * i, 68, () -> open(n, false));
+            button(shortName, x + 8, y + 44 + 23 * i, 211, () -> open(n));
+            button("가져오기", x + 224, y + 44 + 23 * i, 68, () -> open(n));
         }
-        button("<", x + 8, y + 182, 28, () -> { page--; rebuildWidgets(); });
-        button(">", x + 40, y + 182, 28, () -> { page++; rebuildWidgets(); });
-        button("새로고침", x + 140, y + 182, 76, () -> { status = ""; rebuildWidgets(); });
-        button("돌아가기", x + 220, y + 182, 72, this::onClose);
+        button("<", x + 8, y + 145, 28, () -> { page--; rebuildWidgets(); });
+        button(">", x + 40, y + 145, 28, () -> { page++; rebuildWidgets(); });
+        button("새로고침", x + 140, y + 145, 76, () -> { status = ""; rebuildWidgets(); });
+        button("돌아가기", x + 220, y + 145, 72, this::onClose);
     }
 
-    private void open(String name, boolean bundled) {
+    private void open(String name) {
         if (minecraft.player == null || !minecraft.player.hasPermissions(2)) {
             status = "관리자 권한 필요"; return;
         }
-        try (InputStream in = bundled
-                ? TemplateGallery.class.getResourceAsStream("/assets/customgui/templates/" + name + ".zip")
-                : Files.newInputStream(Studio.ROOT.resolve("imports").resolve(Studio.safe(name) + ".zip"))) {
-            if (in == null) throw new IOException("예제 파일 누락");
+        try (InputStream in = Files.newInputStream(Studio.ROOT.resolve("imports").resolve(Studio.safe(name) + ".zip"))) {
             String target = Studio.importSharedZip(name, in, parent.names);
             var editor = new Studio.Editor(target, Studio.load(target), false);
             editor.dirty = true;
@@ -83,15 +78,14 @@ final class TemplateGallery extends Studio.ScaledScreen {
     @Override protected void renderUi(GuiGraphics g, int mx, int my, float d) {
         renderBackground(g);
         int x = left(), y = top();
-        EditorTheme.rounded(g,x,y,300,244,7,0xff4b5664);
-        EditorTheme.rounded(g,x+1,y+1,298,242,6,0xff242932);
+        EditorTheme.rounded(g,x,y,300,210,7,0xff4b5664);
+        EditorTheme.rounded(g,x+1,y+1,298,208,6,0xff242932);
         g.drawCenteredString(font, title, x + 150, y + 10, 0xffeff3fa);
-        g.drawString(font, "기본 예제 · 복사해서 편집", x + 8, y + 27, 0xffb6c9dc);
-        g.drawString(font, "공유 파일 (config/customgui/imports)", x + 8, y + 72, 0xffb6c9dc);
-        if (files.isEmpty()) g.drawCenteredString(font, "ZIP을 imports 폴더에 넣어 주세요.", x + 150, y + 118, 0xff9cabbc);
-        g.drawString(font, (page+1)+"/"+Math.max(1,(files.size()+3)/4), x + 76, y + 188, 0xffb6c9dc);
-        g.drawString(font, font.plainSubstrByWidth(status.isBlank() ? "가져오기는 복사본 생성 · 서버 적용은 저장 후" : status,284), x+8,y+211,0xffd1deeb);
-        g.drawString(font, "공유 파일 속 명령어와 거래 연결은 검토하세요.", x+8,y+226,0xff9cabbc);
+        g.drawString(font, "공유 파일 (config/customgui/imports)", x + 8, y + 27, 0xffb6c9dc);
+        if (files.isEmpty()) g.drawCenteredString(font, "ZIP을 imports 폴더에 넣어 주세요.", x + 150, y + 85, 0xff9cabbc);
+        g.drawString(font, (page+1)+"/"+Math.max(1,(files.size()+3)/4), x + 76, y + 151, 0xffb6c9dc);
+        g.drawString(font, font.plainSubstrByWidth(status.isBlank() ? "가져오기는 복사본 생성 · 서버 적용은 저장 후" : status,284), x+8,y+174,0xffd1deeb);
+        g.drawString(font, "공유 파일 속 명령어와 거래 연결은 검토하세요.", x+8,y+189,0xff9cabbc);
         renderControls(g,mx,my,d);
     }
 
