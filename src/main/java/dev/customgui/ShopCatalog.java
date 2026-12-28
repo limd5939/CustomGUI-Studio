@@ -14,7 +14,8 @@ final class ShopCatalog {
     private static final Set<String> EXCLUDED = Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
 
     record Product(String id, String title, String itemId, int quantity, int price, String side,
-                   String currency, long buyPrice, long sellPrice, int maxUnits, int personalLimit, int globalLimit) {
+                   String currency, long buyPrice, long sellPrice, int maxUnits, int personalLimit, int globalLimit,
+                   String currencyName, String detailFormat) {
         Product {
             // Gson supplies null for absent record components in older layouts.
             if (currency == null) {
@@ -23,6 +24,12 @@ final class ShopCatalog {
                 sellPrice = 50;
                 maxUnits = 1;
             }
+            currencyName = DynamicListApi.clean(currencyName, 32).trim();
+            detailFormat = DynamicListApi.clean(detailFormat, 192).trim();
+        }
+        Product(String id, String title, String itemId, int quantity, int price, String side,
+                String currency, long buyPrice, long sellPrice, int maxUnits, int personalLimit, int globalLimit) {
+            this(id, title, itemId, quantity, price, side, currency, buyPrice, sellPrice, maxUnits, personalLimit, globalLimit, "", "");
         }
         Product(String id, String title, String itemId, int quantity, int price, String side) {
             this(id, title, itemId, quantity, price, side, "emerald", 100, 50, 1, 0, 0);
@@ -68,7 +75,7 @@ final class ShopCatalog {
             if (out.size() >= MAX_PRODUCTS) break;
             if (valid(p) && seen.add(p.id()))
                 out.add(new Product(p.id(), DynamicListApi.clean(p.title(), 80), p.itemId(), p.quantity(), p.price(), p.side(),
-                    p.currency(), p.buyPrice(), p.sellPrice(), p.maxUnits(), p.personalLimit(), p.globalLimit()));
+                    p.currency(), p.buyPrice(), p.sellPrice(), p.maxUnits(), p.personalLimit(), p.globalLimit(), p.currencyName(), p.detailFormat()));
         }
         return List.copyOf(out);
     }
@@ -88,13 +95,19 @@ final class ShopCatalog {
         };
     }
 
+    /** Display aliases cannot influence provider selection, price, or trade authorization. */
+    static String displayCurrency(Product p, String actualCurrency) {
+        return p.currencyName().isBlank() ? actualCurrency : p.currencyName();
+    }
+
     static String sideLabel(Product p) { return p.buys() && p.sells() ? "구매 / 판매" : p.sells() ? "판매" : "구매"; }
 
     static DynamicListApi.Row row(Product p, String balance, String currency, long personal, long global) {
         String side = sideLabel(p);
+        currency = displayCurrency(p, currency);
         String detail = p.money()
             ? (p.buys() ? "구매 " + p.buyPrice() : "") + (p.buys() && p.sells() ? " · " : "") + (p.sells() ? "판매 " + p.sellPrice() : "") + " · " + currency
-            : side + " · 에메랄드 " + p.price() + "개";
+            : side + " · " + currency + " " + p.price() + "개";
         var fields = new LinkedHashMap<String, String>();
         fields.put("price", Long.toString(p.cost(p.buys())));
         fields.put("quantity", Integer.toString(p.quantity()));
@@ -105,7 +118,13 @@ final class ShopCatalog {
         fields.put("sell_price", p.sells() ? Long.toString(p.cost(false)) : "—");
         fields.put("personal_stock", personal < 0 ? "—" : Long.toString(personal));
         fields.put("server_stock", global < 0 ? "—" : Long.toString(global));
-        return new DynamicListApi.Row(p.id(), p.title() + " ×" + p.quantity(), detail, p.itemId(), fields);
+        var row = new DynamicListApi.Row(p.id(), p.title() + " ×" + p.quantity(), detail, p.itemId(), fields);
+        if (!p.detailFormat().isBlank()) {
+            // Same tokens as the existing data-binding editor, expanded once. All inputs remain literal display strings.
+            detail = DynamicListApi.clean(BindingData.bind(p.detailFormat(), row, 1), 192);
+            row = new DynamicListApi.Row(row.id(), row.title(), detail, row.itemId(), fields);
+        }
+        return row;
     }
 
     static DynamicListApi.Snapshot preview(List<Product> input, int limit) {

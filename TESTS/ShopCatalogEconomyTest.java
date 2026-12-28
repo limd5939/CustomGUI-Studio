@@ -43,6 +43,20 @@ public class ShopCatalogEconomyTest {
         try { ShopCatalog.terms(max,false,1); throw new AssertionError("disabled sell accepted"); }
         catch (IllegalArgumentException expected) {}
         check(ShopCatalog.preview(List.of(p), 1).rows().size() == 1, "preview");
+        var named = new ShopCatalog.Product("coal", "석탄", "minecraft:coal", 8, 1, "both", "vault", 120, 55, 64, 100, 500,
+            "골드", "구매 %row_field_buy_price% / 판매 %row_field_sell_price% %row_field_currency%");
+        var namedRow = ShopCatalog.row(named, "1000", "Vault", 32, 256);
+        check(namedRow.detail().equals("구매 120 / 판매 55 골드"), "custom detail format");
+        check(namedRow.fields().get("currency").equals("골드"), "custom currency alias");
+        check(named.currency().equals("vault") && ShopCatalog.terms(named,true,3).equals(ShopCatalog.terms(p,true,3))
+            && named.stockId().equals(p.stockId()), "display settings cannot change actual economy, price or stock ID");
+        check(ShopCatalog.sanitize(List.of(named)).get(0).equals(named), "sanitize preserves custom text");
+        check(ShopCatalog.preview(List.of(named),1).rows().get(0).detail().equals(namedRow.detail()), "preview matches runtime");
+        check(ShopCatalog.row(p,"1000","Vault",32,256).detail().equals("구매 120 · 판매 55 · Vault"), "old layout detail preserved");
+        var barter = new ShopCatalog.Product("wood","나무","minecraft:oak_log",4,2,"buy","emerald",100,50,1,0,0,"보석","");
+        check(ShopCatalog.row(barter,"5","에메랄드",-1,-1).detail().equals("구매 · 보석 2개"), "barter custom label");
+        check(ShopCatalog.wire(List.of(barter)).get(0).get("price").equals(2), "barter terms unaffected");
+        check(legacy.currencyName().isEmpty() && legacy.detailFormat().isEmpty(), "old layout default");
         System.out.println("ShopCatalogEconomyTest PASS");
     }
 }

@@ -53,7 +53,11 @@ final class CatalogShop {
                 if (rows.size() >= limit) break;
                 if (!p.money()) {
                     var row = byId.get(p.id());
-                    if (row != null) rows.add(row);
+                    if (row != null) {
+                        // Preserve legacy addon visibility/permission and balance; only customize its presentation.
+                        var display = ShopCatalog.row(p, row.fields().getOrDefault("balance", "—"), "에메랄드", -1, -1);
+                        rows.add(display);
+                    }
                     continue;
                 }
                 var rid = ResourceLocation.tryParse(p.itemId());

@@ -15,6 +15,7 @@ final class ShopEditor extends ScaledScreen {
     final Editor owner;
     String id = "", title = "", item = "", quantity = "1", price = "1", side = "buy", status = "";
     String currency = "emerald", buyPrice = "100", sellPrice = "50", maxUnits = "64", personal = "0", global = "0";
+    String currencyName = "", detailFormat = "";
     ShopCatalog.Product original;
 
     ShopEditor(AddonCenter parent) {
@@ -46,6 +47,8 @@ final class ShopEditor extends ScaledScreen {
         maxUnits = Integer.toString(p.money() ? p.maxUnits() : 64);
         personal = Integer.toString(p.personalLimit());
         global = Integer.toString(p.globalLimit());
+        currencyName = p.currencyName();
+        detailFormat = p.detailFormat();
     }
 
     void newDraft() {
@@ -57,6 +60,7 @@ final class ShopEditor extends ScaledScreen {
         price = "1";
         side = "buy";
         currency = "emerald"; buyPrice = "100"; sellPrice = "50"; maxUnits = "64"; personal = "0"; global = "0";
+        currencyName = ""; detailFormat = "";
     }
 
     boolean money() { return !"emerald".equals(currency); }
@@ -64,9 +68,10 @@ final class ShopEditor extends ScaledScreen {
     boolean changed() {
         if (original == null)
             return !title.isBlank() || !item.equals("minecraft:apple") || !quantity.equals("1") || !price.equals("1")
-                || !side.equals("buy") || !currency.equals("emerald");
+                || !side.equals("buy") || !currency.equals("emerald") || !currencyName.isEmpty() || !detailFormat.isEmpty();
         return !Objects.equals(title, original.title()) || !Objects.equals(item, original.itemId())
             || !quantity.equals("" + original.quantity()) || !side.equals(original.side()) || !currency.equals(original.currency())
+            || !currencyName.equals(original.currencyName()) || !detailFormat.equals(original.detailFormat())
             || (money() ? !buyPrice.equals("" + original.buyPrice()) || !sellPrice.equals("" + original.sellPrice())
                 || !maxUnits.equals("" + original.maxUnits()) || !personal.equals("" + original.personalLimit()) || !global.equals("" + original.globalLimit())
                 : !price.equals("" + original.price()));
@@ -121,7 +126,8 @@ final class ShopEditor extends ScaledScreen {
             String key = item.trim().toLowerCase(Locale.ROOT);
             var p = new ShopCatalog.Product(id, name, key, Integer.parseInt(quantity), money() ? 1 : Integer.parseInt(price), side, currency,
                 money() ? Long.parseLong(buyPrice) : 100, money() ? Long.parseLong(sellPrice) : 50,
-                money() ? Integer.parseInt(maxUnits) : 1, money() ? Integer.parseInt(personal) : 0, money() ? Integer.parseInt(global) : 0);
+                money() ? Integer.parseInt(maxUnits) : 1, money() ? Integer.parseInt(personal) : 0, money() ? Integer.parseInt(global) : 0,
+                currencyName, detailFormat);
             var rid = ResourceLocation.tryParse(key);
             if (!ShopCatalog.valid(p) || rid == null || !BuiltInRegistries.ITEM.containsKey(rid)) {
                 status = money() ? "이름 / 아이템 / 가격 0~10억 / 최대 묶음 1~4096 확인" : "이름 / 바닐라 아이템 / 수량 1~64 / 가격 1~4096 확인";
@@ -178,7 +184,7 @@ final class ShopEditor extends ScaledScreen {
         return (width - pw()) / 2;
     }
 
-    int ph() { return money() ? 340 : 254; }
+    int ph() { return money() ? 364 : 278; }
 
     int py() { return Math.max(3, (height - ph()) / 2); }
 
@@ -265,6 +271,7 @@ final class ShopEditor extends ScaledScreen {
                 minecraft.setScreen(this);
             }, Component.literal("상품 삭제"), Component.literal("선택 상품을 이 GUI에서 삭제할까요?")));
         });
+        btn("상품 표시 문구 설정", x, y + actions + 24, w, () -> minecraft.setScreen(new ShopTextEditor(this)));
         btn("+ 새 상품", x, y + ph() - 23, half, () -> {
             if (changed()) {
                 status = "먼저 적용하거나 되돌리세요.";

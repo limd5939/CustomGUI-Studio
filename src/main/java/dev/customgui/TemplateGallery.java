@@ -52,7 +52,7 @@ final class TemplateGallery extends Studio.ScaledScreen {
             String n = files.get(page * 4 + i);
             String shortName = font.plainSubstrByWidth(n, 195);
             button(shortName, x + 8, y + 44 + 23 * i, 211, () -> open(n));
-            button("가져오기", x + 224, y + 44 + 23 * i, 68, () -> open(n));
+            button("검토", x + 224, y + 44 + 23 * i, 68, () -> open(n));
         }
         button("<", x + 8, y + 145, 28, () -> { page--; rebuildWidgets(); });
         button(">", x + 40, y + 145, 28, () -> { page++; rebuildWidgets(); });
@@ -65,13 +65,28 @@ final class TemplateGallery extends Studio.ScaledScreen {
             status = "관리자 권한 필요"; return;
         }
         try (InputStream in = Files.newInputStream(Studio.ROOT.resolve("imports").resolve(Studio.safe(name) + ".zip"))) {
-            String target = Studio.importSharedZip(name, in, parent.names);
+            SharedZipReview review = SharedZipReview.inspect(in, AddonClient.state());
+            minecraft.setScreen(new SharedZipReviewScreen(this, name, review));
+        } catch (Exception ex) {
+            status = "검증 실패: " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+        }
+    }
+
+    void importReviewed(String name, SharedZipReview review) {
+        if (minecraft.player == null || !minecraft.player.hasPermissions(2)) {
+            status = "관리자 권한 필요";
+            minecraft.setScreen(this);
+            return;
+        }
+        try {
+            String target = Studio.importSharedZip(name, review, parent.names);
             var editor = new Studio.Editor(target, Studio.load(target), false);
             editor.dirty = true;
             editor.status = "가져온 복사본 · 확인 후 저장하면 서버 적용";
             minecraft.setScreen(editor);
         } catch (Exception ex) {
             status = "가져오기 실패: " + (ex.getMessage() == null ? ex.getClass().getSimpleName() : ex.getMessage());
+            minecraft.setScreen(this);
         }
     }
 
@@ -84,7 +99,7 @@ final class TemplateGallery extends Studio.ScaledScreen {
         g.drawString(font, "공유 파일 (config/customgui/imports)", x + 8, y + 27, 0xffb6c9dc);
         if (files.isEmpty()) g.drawCenteredString(font, "ZIP을 imports 폴더에 넣어 주세요.", x + 150, y + 85, 0xff9cabbc);
         g.drawString(font, (page+1)+"/"+Math.max(1,(files.size()+3)/4), x + 76, y + 151, 0xffb6c9dc);
-        g.drawString(font, font.plainSubstrByWidth(status.isBlank() ? "가져오기는 복사본 생성 · 서버 적용은 저장 후" : status,284), x+8,y+174,0xffd1deeb);
+        g.drawString(font, font.plainSubstrByWidth(status.isBlank() ? "검토 후 복사본 생성 · 서버 적용은 저장 후" : status,284), x+8,y+174,0xffd1deeb);
         g.drawString(font, "공유 파일 속 명령어와 거래 연결은 검토하세요.", x+8,y+189,0xff9cabbc);
         renderControls(g,mx,my,d);
     }

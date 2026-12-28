@@ -459,6 +459,11 @@ public class Studio {
         if (!Files.exists(file(n)))
             throw new IOException("먼저 GUI를 저장하세요.");
         Layout l = load(n);
+        l.dynamicToken = "";
+        l.dynamicSnapshots = new LinkedHashMap<>();
+        byte[] layoutBytes = G.toJson(l).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if (layoutBytes.length > SharedZipArchive.ENTRY_LIMIT)
+            throw new IOException("GUI JSON 크기 초과");
         Map<String, byte[]> assets = new LinkedHashMap<>();
         long total = 0;
         for (Element a : l.elements)
@@ -466,7 +471,7 @@ public class Studio {
                 if (!assets.containsKey(f)) {
                     byte[] b = readPng(f);
                     total += b.length;
-                    if (total > 30 * 1024 * 1024 || assets.size() >= 126)
+                    if (total > 30 * 1024 * 1024 || total + layoutBytes.length > SharedZipArchive.TOTAL_LIMIT || assets.size() >= 126)
                         throw new IOException("ZIP 크기 또는 파일 수 초과");
                     assets.put(f, b);
                 }
@@ -475,7 +480,7 @@ public class Studio {
         try {
             try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(tmp), java.nio.charset.StandardCharsets.UTF_8)) {
                 z.putNextEntry(new ZipEntry("layout.json"));
-                z.write(G.toJson(l).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                z.write(layoutBytes);
                 z.closeEntry();
                 for (var a : assets.entrySet()) {
                     z.putNextEntry(new ZipEntry("textures/" + a.getKey()));
@@ -497,40 +502,22 @@ public class Studio {
     }
 
     static String importSharedZip(String n, InputStream source, Collection<String> reserved) throws IOException {
+        return importSharedZip(n, SharedZipReview.inspect(source, AddonClient.state()), reserved);
+    }
+
+    static String importSharedZip(String n, SharedZipReview review, Collection<String> reserved) throws IOException {
         dirs();
         safe(n);
         String target = SharedLayoutNames.available(n, reserved, candidate -> Files.exists(file(candidate)));
-        Layout l = null;
-        Map<String, byte[]> assets = new LinkedHashMap<>();
-        Set<String> entries = new HashSet<>();
-        long total = 0;
-        try (ZipInputStream z = new ZipInputStream(source, java.nio.charset.StandardCharsets.UTF_8)) {
-            ZipEntry e;
-            while ((e = z.getNextEntry()) != null) {
-                String k = e.getName();
-                if (!entries.add(k) || entries.size() > 128)
-                    throw new IOException("ZIP 중복 또는 항목 초과");
-                byte[] b = z.readNBytes(8 * 1024 * 1024 + 1);
-                total += b.length;
-                if (b.length > 8 * 1024 * 1024 || total > 32 * 1024 * 1024)
-                    throw new IOException("ZIP 크기 초과");
-                if (k.equals("layout.json"))
-                    l = G.fromJson(new String(b, java.nio.charset.StandardCharsets.UTF_8), Layout.class);
-                else if (k.startsWith("textures/") && !e.isDirectory()) {
-                    String f = k.substring(9);
-                    validatePng(f, b);
-                    assets.put(f, b);
-                }
-            }
-        }
-        if (l == null || l.elements == null || l.elements.size() > 500)
-            throw new IOException("잘못된 GUI");
-        Set<String> needed = new LinkedHashSet<>();
+        Layout l = review.layout;
+        Map<String, byte[]> assets = review.assets;
+        Set<String> needed = review.needed;
+        l.shopProducts = new ArrayList<>(ShopCatalog.sanitize(l.shopProducts));
+        l.quests = new ArrayList<>(QuestCatalog.sanitize(l.quests));
+        if (l.verticalGuides == null) l.verticalGuides = new ArrayList<>();
+        if (l.horizontalGuides == null) l.horizontalGuides = new ArrayList<>();
         for (Element a : l.elements) {
-            if (a == null || a.type == null || !List.of("text", "button", "image", "slot", "slider", "scroll", "quest_slot", "inventory", "player_model").contains(a.type) || a.value == null
-                || a.w < 1 || a.h < 1 || a.w > 4096 || a.h > 4096)
-                throw new IOException("잘못된 요소");
-            if (a.command == null || !a.command.matches("trade:(buy|sell|close|input|add:-?[0-9]{1,4}|set:[0-9]{1,4})"))
+            if (!SharedZipReview.safeTradeCommand(a.command))
                 a.command = "";
             a.buy = false;
             a.sell = false;
@@ -538,11 +525,6 @@ public class Studio {
             a.events = new ArrayList<>();
             a.eventClose = false;
             a.watchMode = "off";
-            for (String f : refs(a)) {
-                if (!assets.containsKey(f))
-                    throw new IOException("ZIP 이미지 누락: " + f);
-                needed.add(f);
-            }
         }
         Map<String, String> mapping = new HashMap<>();
         List<Path> created = new ArrayList<>();
@@ -4840,7 +4822,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.1", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.2", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -10230,7 +10212,7 @@ public class Studio {
         void catalogSync() {
             if (catalogProduct == null) return;
             if (owner.parent != null) {
-                catalogCurrency = ShopCatalog.currencyLabel(catalogProduct.currency());
+                catalogCurrency = ShopCatalog.displayCurrency(catalogProduct, ShopCatalog.currencyLabel(catalogProduct.currency()));
                 return;
             }
             var row = owner.dynamicClient.row(catalogContainer, catalogProduct.id());

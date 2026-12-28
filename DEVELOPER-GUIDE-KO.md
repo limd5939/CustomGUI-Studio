@@ -162,3 +162,11 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - UI는 기존 Trade 공통 창을 재사용. 목록에 잔액, 구매가/판매가, 남은 재고 바인딩 추가. 템플릿 편집 미리보기에서는 실제 거래 없음.
 - 명시적 Vault는 Vault 및 등록된 경제 제공자가 필요하고, 실패 시 자체 화폐로 대체하지 않는다. EssentialsX Economy는 Vault 제공자로 연결. GUI 공통 방식 auto는 기존의 자체 화폐 fallback을 유지한다.
 - 네트워크 프로토콜 97: 서버 및 클라이언트 코어 동시 교체.
+
+### 0.9.9.2 상품 표시 및 공유 ZIP 검토
+- ShopCatalog.Product의 currencyName / detailFormat은 표시용 필드. 기본 공백으로 이전 데이터 유지.
+- ShopCatalog.row + BindingData.bind: 상품 가격/재고/잔액 바인딩을 한 번 확장하고 길이를 제한한다. 실제 결제 currency/price/stockId 경로와 분리.
+- ShopTextEditor: ShopEditor draft에만 적용하며 상품 적용 이후 GUI 저장 시 확정.
+- SharedZipArchive: 순수 JDK ZIP 읽기, 경로/중복/크기/항목 수 검사, 파일 시스템 쓰기 없음.
+- SharedZipReview: Layout 구조 및 미디어 검증, API/링크/상품 경고와 가져오기 정책 검토.
+- SharedZipReviewScreen: 동일 검토 데이터를 승인한 경우에만 가져온다. 취소 시 쓰기 없음. 저장 시 별도 서버 게시.

@@ -62,7 +62,8 @@ final class DynamicServer {
                     money ? Long.parseLong(str(p, "sellPrice", "-1")) : 50,
                     money ? Integer.parseInt(str(p, "maxUnits", "0")) : 1,
                     money ? Integer.parseInt(str(p, "personalLimit", "0")) : 0,
-                    money ? Integer.parseInt(str(p, "globalLimit", "0")) : 0));
+                    money ? Integer.parseInt(str(p, "globalLimit", "0")) : 0,
+                    str(p, "currencyName", ""), str(p, "detailFormat", "")));
             } catch (RuntimeException ignored) {}
         return ShopCatalog.sanitize(items);
     }

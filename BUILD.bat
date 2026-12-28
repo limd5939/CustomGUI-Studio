@@ -14,14 +14,14 @@ if errorlevel 1 goto nojava
 set "PATH=%JAVA_HOME%\bin;%PATH%"
 if not exist "OUTPUT" mkdir "OUTPUT"
 if not exist "OUTPUT\." goto copyfailed
-if exist "OUTPUT\customgui-0.9.9.0.jar" del /q "OUTPUT\customgui-0.9.9.0.jar"
+if exist "OUTPUT\customgui-0.9.9.2.jar" del /q "OUTPUT\customgui-0.9.9.2.jar"
 echo Building. First build downloads Forge and Gradle. Please wait.
 call gradlew.bat --no-daemon --console=plain clean build >> "%~dp0build-log.txt" 2>&1
 if errorlevel 1 goto failed
 call gradlew.bat --no-daemon --console=plain exportModJar >> "%~dp0build-log.txt" 2>&1
 if errorlevel 1 goto copyfailed
-if not exist "OUTPUT\customgui-0.9.9.0.jar" goto copyfailed
-echo SUCCESS: "%~dp0OUTPUT\customgui-0.9.9.0.jar"
+if not exist "OUTPUT\customgui-0.9.9.2.jar" goto copyfailed
+echo SUCCESS: "%~dp0OUTPUT\customgui-0.9.9.2.jar"
 explorer.exe "%~dp0OUTPUT"
 pause
 exit /b 0
