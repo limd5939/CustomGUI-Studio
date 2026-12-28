@@ -131,6 +131,7 @@ final class ScrollScene {
     }
 
     java.util.function.Function<Element,ResponsiveLayout.Shift> placement=a->ResponsiveLayout.Shift.ZERO;
+    java.util.function.Function<Element,ResponsiveLayout.Size> sizing=a->new ResponsiveLayout.Size(a.w,a.h);
     private Layout layout;
     private int page = Integer.MIN_VALUE;
     private List<Block> blocks = List.of();
@@ -273,7 +274,8 @@ final class ScrollScene {
     Region region(Block b) {
         Element p = b.element;
         var shift=placement.apply(p);
-        int w = size(p.w), h = size(p.h), x = coord(p.x)+shift.x(), y = coord(p.y)+shift.y();
+        var dimensions=sizing.apply(p);
+        int w = size(dimensions.w()), h = size(dimensions.h()), x = coord(p.x)+shift.x(), y = coord(p.y)+shift.y();
         Box outer = new Box(x, y, w, h);
         // Auto sizing runs over content bounds at offset zero (including rotated children).
         int cw = Math.max(b.autoWidth, clamp(p.scrollContentW, 0, LIMIT));

@@ -137,3 +137,11 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `ResponsiveRuntime`: 페이지 ScrollScene 블록과 유효 뷰포트 크기를 기준으로 배치 캐시.
 - `ResponsivePanel`: GUI 배율 및 개별/일괄 앵커 편집. 런타임 좌표만 변환하고 저장 원본은 유지.
 - `ScrollScene.Region`: 앵커 마커 이동, 콘텐츠/클립/스크롤바/포인터 좌표 일치.
+
+### 0.9.8.9 작업 공간 및 반응형 크기
+- EditorIcons: 32px 모노크롬 아틀라스. Studio.icon에서 공통 사용.
+- ResponsiveLayout.Anchor: stretchX/Y, followRight/Bottom 기본 false.
+- ResponsiveRuntime: 위치/크기 캐시, ScrollScene 지역 크기와 동일한 계산.
+- 일반 요소 렌더/클릭 동안만 크기를 적용하며 finally에서 원본 크기 복원.
+- ResponsivePreviewPanel: 실제 런타임 위치/크기 계산을 사용하는 배치 도식.
+- TESTS/ResponsiveSizingCheck.java: 크기 증가/축소, 연결 간격, 스크롤 및 원본 보존 검증.

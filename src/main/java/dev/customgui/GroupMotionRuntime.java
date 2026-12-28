@@ -14,9 +14,9 @@ final class GroupMotionRuntime {
         double left=Double.POSITIVE_INFINITY,top=Double.POSITIVE_INFINITY,right=Double.NEGATIVE_INFINITY,bottom=Double.NEGATIVE_INFINITY;
         ElementMotion.Frame frame;
         Group(SceneMotion.Spec spec){this.spec=spec;}
-        void add(Element a,ResponsiveLayout.Shift shift){
+        void add(Element a,ResponsiveLayout.Shift shift,ResponsiveLayout.Size size){
             left=Math.min(left,a.x+shift.x());top=Math.min(top,a.y+shift.y());
-            right=Math.max(right,a.x+shift.x()+(double)a.w);bottom=Math.max(bottom,a.y+shift.y()+(double)a.h);
+            right=Math.max(right,a.x+shift.x()+(double)size.w());bottom=Math.max(bottom,a.y+shift.y()+(double)size.h());
         }
         ElementMotion.Frame local(double cx,double cy){
             double k=frame.scale();
@@ -49,6 +49,9 @@ final class GroupMotionRuntime {
     static boolean eligible(Layout layout,Folder f){return !excluded(layout,folderMap(layout)).contains(f.id);}
     void begin(int p,List<Element> elements,Layout layout,long now){begin(p,elements,layout,now,a->ResponsiveLayout.Shift.ZERO);}
     void begin(int p,List<Element> elements,Layout layout,long now,java.util.function.Function<Element,ResponsiveLayout.Shift> placement){
+        begin(p,elements,layout,now,placement,a->new ResponsiveLayout.Size(a.w,a.h));
+    }
+    void begin(int p,List<Element> elements,Layout layout,long now,java.util.function.Function<Element,ResponsiveLayout.Shift> placement,java.util.function.Function<Element,ResponsiveLayout.Size> sizing){
         if(page!=p){page=p;start=now;settled=false;}
         members.clear();
         if(settled)return;
@@ -63,7 +66,7 @@ final class GroupMotionRuntime {
         for(Element a:elements){
             for(String id:chain(a.layerGroup,folders)){
                 Group group=groups.get(id);
-                if(group!=null){group.add(a,placement.apply(a));members.put(a,group);break;}
+                if(group!=null){group.add(a,placement.apply(a),sizing.apply(a));members.put(a,group);break;}
             }
         }
         for(Group g:groups.values())

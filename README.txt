@@ -1,4 +1,4 @@
-Custom GUI Studio 0.9.8.8.1 — Responsive & Choice Menu Test
+Custom GUI Studio 0.9.8.9 — Workspace & Responsive Layout Test
 Forge 1.20.1 / Mohist / JDK 17.
 See START-HERE.txt, QUEST-AUTHORING-KO.txt and ADDON-MODULES-KO.txt.
 Run BUILD.bat to export the core mod JAR to OUTPUT.
@@ -10,3 +10,5 @@ Element motion and visibility: see UPDATE-0.9.8.3-KO.txt.
 Timeline and event motion: see UPDATE-0.9.8.6-KO.txt.
 Keyframes, conditional motion and component library: see UPDATE-0.9.8.7-KO.txt.
 Responsive layout, anchors and choice menus: see UPDATE-0.9.8.8-KO.txt.
+
+Workspace menu, layer icons, stretch and resolution layout preview: see UPDATE-0.9.8.9-KO.txt.

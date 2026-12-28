@@ -15,13 +15,27 @@ final class ResponsiveLayout {
     static final class Anchor {
         String mode="canvas",target="";
         int offsetX,offsetY;
+        boolean stretchX,stretchY,followRight,followBottom;
         Anchor clean(){
             Anchor a=new Anchor();a.mode=ANCHORS.contains(mode==null?"":mode)?mode:"canvas";
             a.target=target==null?"":target.substring(0,Math.min(128,target.length()));
-            a.offsetX=clamp(offsetX,-4096,4096);a.offsetY=clamp(offsetY,-4096,4096);return a;
+            a.offsetX=clamp(offsetX,-4096,4096);a.offsetY=clamp(offsetY,-4096,4096);
+            a.stretchX=stretchX;a.stretchY=stretchY;a.followRight=followRight;a.followBottom=followBottom;return a;
         }
     }
     record Shift(int x,int y){static final Shift ZERO=new Shift(0,0);}
+    record Size(int w,int h) {}
+    static boolean canStretch(String type){return "image".equals(type)||"button".equals(type)||"scroll".equals(type);}
+    static Size size(Anchor a,String type,int w,int h,double ex,double ey){
+        if(a==null||!canStretch(type))return new Size(w,h);
+        return new Size(a.stretchX?clamp(bounded(w+ex),1,4096):w,a.stretchY?clamp(bounded(h+ey),1,4096):h);
+    }
+    static Shift sizeCorrection(Anchor a,int dw,int dh){
+        if(a==null)return Shift.ZERO;
+        int fx=switch(a.mode){case "top_right","right","bottom_right"->2;case "top_left","left","bottom_left","canvas","linked"->0;default->1;};
+        int fy=switch(a.mode){case "bottom_left","bottom","bottom_right"->2;case "top_left","top","top_right","canvas","linked"->0;default->1;};
+        return new Shift(bounded(-dw*fx/2.0),bounded(-dh*fy/2.0));
+    }
     static int clamp(int n,int lo,int hi){return Math.max(lo,Math.min(hi,n));}
     static double scale(String mode,int screenW,int screenH,int canvasW,int canvasH){
         double fit=Math.min(Math.max(1,screenW)/(double)Math.max(1,canvasW),Math.max(1,screenH)/(double)Math.max(1,canvasH));
@@ -40,6 +54,9 @@ final class ResponsiveLayout {
     private static int bounded(double v){return (int)Math.round(Math.max(-1000000,Math.min(1000000,v)));}
     /** Resolve only the current page's top-level elements. Missing targets or cycles fall back to canvas. */
     static Map<String,Shift> resolve(Map<String,Anchor> anchors,double extraX,double extraY){
+        return resolve(anchors,extraX,extraY,Map.of(),Map.of());
+    }
+    static Map<String,Shift> resolve(Map<String,Anchor> anchors,double extraX,double extraY,Map<String,Shift> correction,Map<String,Size> growth){
         Map<String,Shift> out=new HashMap<>();
         Set<String> invalidIds=new HashSet<>();
         for(String id:anchors.keySet()){
@@ -51,13 +68,16 @@ final class ResponsiveLayout {
                 if(out.containsKey(cursor)){base=out.get(cursor);invalid=invalidIds.contains(cursor);break;}
                 if(!anchors.containsKey(cursor)||!seen.add(cursor)){invalid=true;break;}
                 Anchor a=anchors.get(cursor);
-                if(a==null||!"linked".equals(a.mode)){base=viewport(a,extraX,extraY);out.put(cursor,base);break;}
+                if(a==null||!"linked".equals(a.mode)){base=viewport(a,extraX,extraY);Shift fix=correction.getOrDefault(cursor,Shift.ZERO);base=new Shift(bounded((double)base.x+fix.x),bounded((double)base.y+fix.y));out.put(cursor,base);break;}
                 chain.add(cursor);cursor=a.target;
                 if(cursor==null||cursor.isBlank()){invalid=true;break;}
             }
             for(int i=chain.size()-1;i>=0;i--){
                 String item=chain.get(i);Anchor a=anchors.get(item);
-                if(!invalid)base=new Shift(bounded((double)base.x+a.offsetX),bounded((double)base.y+a.offsetY));
+                if(!invalid){
+                    Size delta=growth.getOrDefault(a.target,new Size(0,0));
+                    base=new Shift(bounded((double)base.x+a.offsetX+(a.followRight?delta.w:0)),bounded((double)base.y+a.offsetY+(a.followBottom?delta.h:0)));
+                }
                 out.put(item,invalid?Shift.ZERO:base);if(invalid)invalidIds.add(item);
             }
         }
@@ -66,7 +86,7 @@ final class ResponsiveLayout {
     static void remap(Anchor a,Map<String,String> ids){
         if(a!=null&&"linked".equals(a.mode)&&a.target!=null){
             if(ids.containsKey(a.target))a.target=ids.get(a.target);
-            else {a.mode="canvas";a.target="";a.offsetX=a.offsetY=0;}
+            else {a.mode="canvas";a.target="";a.offsetX=a.offsetY=0;a.followRight=a.followBottom=false;}
         }
     }
 }

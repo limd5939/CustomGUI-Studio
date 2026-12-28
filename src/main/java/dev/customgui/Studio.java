@@ -620,6 +620,7 @@ public class Studio {
     }
 
     static void icon(GuiGraphics g, String n, int x, int y, int size) {
+        if (EditorIcons.draw(g,n,x,y,size)) return;
         int source = "quest".equals(n) ? 96 : 32;
         g.blit(new ResourceLocation("customgui", "textures/gui/" + n + ".png"), x, y, size, size, 0f, 0f, source, source,
             source, source);
@@ -3075,6 +3076,7 @@ public class Studio {
             double base=baseScale();
             responsiveRuntime.prepare(blocks,width/base-cw(),height/base-ch());
             scrollScene.placement=responsiveRuntime::shift;
+            scrollScene.sizing=responsiveRuntime::size;
         }
 
         double scale() {
@@ -4638,7 +4640,7 @@ public class Studio {
         int menuRows(){return Math.max(1,(height-24)/19);}
         boolean menuCapture;
         final String[] menuNames = {
-            "파일", "편집", "요소", "보기", "페이지", "UI 설정", "창", "API", "도움말"
+            "파일", "편집", "요소", "보기", "페이지", "디자인", "연출", "레이아웃", "창", "API", "도움말"
         };
 
         record MenuEntry(String label, String icon, String shortcut, Runnable action) {}
@@ -4696,8 +4698,8 @@ public class Studio {
 
         List<MenuEntry> menuEntries(int i) {
             List<MenuEntry> entries = switch (i) {
-                case 0 -> List.of(entry("저장", "settings", "Ctrl+S", "저장"), new MenuEntry("ZIP 내보내기", "slot", "", () -> zipAction(true)),
-                    new MenuEntry("현재 이름 ZIP 가져오기", "image", "", () -> zipAction(false)), new MenuEntry("GUI 관리", "layers",
+                case 0 -> List.of(entry("저장", "save", "Ctrl+S", "저장"), new MenuEntry("ZIP 내보내기", "export", "", () -> zipAction(true)),
+                    new MenuEntry("현재 이름 ZIP 가져오기", "import", "", () -> zipAction(false)), new MenuEntry("GUI 관리", "layers",
                     "", () -> {
                     if (tradeRoot != null) {
                         status = "먼저 상점으로 돌아가세요";
@@ -4709,49 +4711,51 @@ public class Studio {
                         return;
                     }
                     ClientSync.manage();
-                }), new MenuEntry("편집기 닫기", "delete", "Esc", this::onClose));
+                }), entry("환경 설정", "settings", "", "UI 설정"), new MenuEntry("ESC 종료 확인: " + (l.confirmExit ? "ON" : "OFF"), "close", "", () -> {
+                    checkpoint();l.confirmExit = !l.confirmExit;dirty = true;
+                }), new MenuEntry("편집기 닫기", "close", "Esc", this::onClose));
                 case 1 -> List.of(new MenuEntry("실행 취소", "recover", "Ctrl+Z", () -> restore(undo, redo)), new MenuEntry("다시 실행",
-                    "recover", "Ctrl+Y", () -> restore(redo, undo)), new MenuEntry("복사", "layers", "Ctrl+C", this::copySelection),
-                    new MenuEntry("붙여넣기", "layers", "Ctrl+V", this::pasteSelection),
+                    "redo", "Ctrl+Y", () -> restore(redo, undo)), new MenuEntry("복사", "duplicate", "Ctrl+C", this::copySelection),
+                    new MenuEntry("붙여넣기", "paste", "Ctrl+V", this::pasteSelection),
                     new MenuEntry("그룹 단위 선택: " + (prefs.selectGroupOnCanvas ? "ON" : "OFF"), "layers", "Alt: 개별", () -> {
                         prefs.selectGroupOnCanvas = !prefs.selectGroupOnCanvas;
                         savePrefs();
                     }), entry("삭제", "delete", "", "삭제"), entry("맨 앞으로",
-                    "layers", "", "맨 앞으로"), new MenuEntry("정렬 / 균등 배치", "settings", "", this::openAlignment), new MenuEntry("레이어 관리",
+                    "layers", "", "맨 앞으로"), new MenuEntry("정렬 / 균등 배치", "align", "", this::openAlignment), new MenuEntry("레이어 관리",
                     "layers", "", () -> {
                     apply();
                     minecraft.setScreen(new Layers(this));
                 }), entry("임시 복구", "recover", "", "임시 복구"));
-                case 2 -> List.of(new MenuEntry("요소 추가 / 검색", "layers", "", () -> minecraft.setScreen(new ElementMenu(this))),
-                    new MenuEntry("스크롤 컨테이너", "settings", "", this::addScroll), new MenuEntry("스크롤 관리 / 편집", "settings",
-                    "", this::openScrollTools), new MenuEntry("동적 리스트 / API", "settings", "", () -> {
+                case 2 -> List.of(new MenuEntry("요소 추가 / 검색", "element_add", "", () -> minecraft.setScreen(new ElementMenu(this))),
+                    new MenuEntry("스크롤 컨테이너", "scroll", "", this::addScroll), new MenuEntry("스크롤 관리 / 편집", "scroll",
+                    "", this::openScrollTools), new MenuEntry("동적 리스트 / API", "link", "", () -> {
                     Element v = scrollTargetFor(selected);
                     if (v == null && !activeFolder.isBlank())
                         v = ScrollScene.marker(l, currentPage, activeFolder);
                     openDynamic(v, this);
-                }), new MenuEntry("데이터 연결 / 카드 편집", "settings", "", () -> {
+                }), new MenuEntry("데이터 연결 / 카드 편집", "link", "", () -> {
                     Element v = bindingTargetFor(selected);
                     if (v == null && !activeFolder.isBlank())
                         v = ScrollScene.marker(l, currentPage, activeFolder);
                     openBindings(v, this, selected);
-                }), new MenuEntry("선택 레이어 넣기", "layers", "", this::attachSelectionToScroll), entry("요소 설정", "settings",
+                }), new MenuEntry("선택 레이어 넣기", "folder_add", "", this::attachSelectionToScroll), entry("요소 설정", "settings",
                     "", "요소 설정"));
                 case 3 -> List.of(entry("미리보기", "eye", "F" + (prefs.previewKey - 289), "미리보기"), entry("텍스처 새로고침", "recover",
-                    "", "새로고침"), new MenuEntry("중앙 가이드: " + (prefs.guides ? "ON" : "OFF"), "", "", () -> {
+                    "", "새로고침"), new MenuEntry("중앙 가이드: " + (prefs.guides ? "ON" : "OFF"), "focus", "", () -> {
                     prefs.guides = !prefs.guides;
                     savePrefs();
-                }), new MenuEntry("GUI 외곽선: " + (prefs.artboard ? "ON" : "OFF"), "", "", () -> {
+                }), new MenuEntry("GUI 외곽선: " + (prefs.artboard ? "ON" : "OFF"), "canvas", "", () -> {
                     prefs.artboard = !prefs.artboard;
                     savePrefs();
-                }), new MenuEntry("눈금자: " + (prefs.rulers ? "ON" : "OFF"), "", "Ctrl+R", () -> {
+                }), new MenuEntry("눈금자: " + (prefs.rulers ? "ON" : "OFF"), "ruler", "Ctrl+R", () -> {
                     prefs.rulers = !prefs.rulers;
                     savePrefs();
-                }), new MenuEntry("사용자 가이드: " + (prefs.customGuides ? "ON" : "OFF"), "", "Ctrl+;", () -> {
+                }), new MenuEntry("사용자 가이드: " + (prefs.customGuides ? "ON" : "OFF"), "ruler", "Ctrl+;", () -> {
                     prefs.customGuides = !prefs.customGuides;
                     savePrefs();
-                }), new MenuEntry("사용자 가이드 전체 삭제", "", "", this::clearUserGuides), new MenuEntry("캔버스 배율 입력", "", "", this::zoomInput),
-                    new MenuEntry("캔버스 초기화", "recover", "Home", this::resetCanvas), new MenuEntry("선택 요소 중심", "", "F", this::focusCanvas),
-                    new MenuEntry("도구 숨기기", "hidden", "F1", () -> cleanView = true), new MenuEntry("오른쪽 패널 표시 / 숨김", "layers",
+                }), new MenuEntry("사용자 가이드 전체 삭제", "delete", "", this::clearUserGuides), new MenuEntry("캔버스 배율 입력", "zoom", "", this::zoomInput),
+                    new MenuEntry("캔버스 초기화", "recover", "Home", this::resetCanvas), new MenuEntry("선택 요소 중심", "focus", "F", this::focusCanvas),
+                    new MenuEntry("도구 숨기기", "hidden", "F1", () -> cleanView = true), new MenuEntry("오른쪽 패널 표시 / 숨김", "panel",
                     "", () -> changeDock(() -> prefs.dockHidden = !prefs.dockHidden)), new MenuEntry("패널 배치 초기화", "recover",
                     "", () -> changeDock(() -> {
                     prefs.dockWidth = 150;
@@ -4762,49 +4766,50 @@ public class Studio {
                 })));
                 case 4 -> tradeRoot != null ? List.of(new MenuEntry("거래창 적용 후 돌아가기", "settings", "", this::onClose), new MenuEntry("미리보기 상품 변경",
                     "slot", "", this::chooseSample)) : List.of(new MenuEntry("상점 공용 거래창 편집", "slot", "", () -> editTemplate(null,
-                    - 1)), entry("이전 페이지", "", "", "<"), entry("다음 페이지", "", "", ">"), entry("페이지 추가", "", "", "+ 페이지"),
-                    entry("페이지 삭제", "delete", "", "페이지 삭제"), entry("페이지 복제", "layers", "", "페이지 복제"));
-                case 5 -> List.of(new MenuEntry("표면 디자인 관리", "settings", "", () -> {
+                    - 1)), entry("이전 페이지", "prev", "", "<"), entry("다음 페이지", "next", "", ">"), entry("페이지 추가", "element_add", "", "+ 페이지"),
+                    entry("페이지 삭제", "delete", "", "페이지 삭제"), entry("페이지 복제", "duplicate", "", "페이지 복제"));
+                case 5 -> List.of(new MenuEntry("표면 디자인 관리", "surface", "", () -> {
                     apply();
                     minecraft.setScreen(new DesignWorkspace(this, false));
-                }), new MenuEntry("툴팁 디자인 관리", "settings", "", () -> {
+                }), new MenuEntry("툴팁 디자인 관리", "tooltip", "", () -> {
                     apply();
                     minecraft.setScreen(new DesignWorkspace(this, true));
-                }), new MenuEntry("선택 요소 연출 / 조건", "settings", "", this::openMotion),
-                new MenuEntry("애니메이션 타임라인", "settings", "", this::openTimeline),
-                new MenuEntry("반응형 GUI / 앵커", "settings", "", () -> {
+                }), new MenuEntry("GUI 배경 효과", "image", "", () -> {
+                    apply();
+                    minecraft.setScreen(new BackgroundPanel(this));
+                }), new MenuEntry(windows.mark("character") + "문자 편집 창", "text", "", () -> toggleInspector(true)),
+                    new MenuEntry(windows.mark("font") + "폰트 라이브러리", "text", "", this::toggleFonts),
+                    new MenuEntry(windows.mark("color") + "색상 선택", "surface", "", this::toggleColor));
+                case 6 -> List.of(new MenuEntry("선택 요소 연출 / 조건", "motion", "", this::openMotion),
+                new MenuEntry("애니메이션 타임라인", "timeline", "", this::openTimeline), new MenuEntry("GUI 전체 전환 연출", "transition", "", () -> {
+                    if (tradeRoot != null) return;
+                    apply();
+                    minecraft.setScreen(new SceneMotionPanel(this, null));
+                }), new MenuEntry("그룹 전체 연출", "group_motion", "", this::openGroupMotion),
+                new MenuEntry("이벤트 알림 설정", "notice", "", () -> {
+                    if (tradeRoot != null) return;
+                    apply();
+                    minecraft.setScreen(new NoticePanel(this));
+                }));
+                case 7 -> List.of(new MenuEntry("반응형 GUI / 앵커", "anchor", "", () -> {
                     if (tradeRoot != null) return;
                     apply();
                     minecraft.setScreen(new ResponsivePanel(this));
                 }),
-                new MenuEntry("컴포넌트 라이브러리", "layers", "", () -> {
+                new MenuEntry("컴포넌트 라이브러리", "components", "", () -> {
                     if (tradeRoot != null) return;
                     apply();
                     minecraft.setScreen(new ComponentLibraryPanel(this));
-                }),
-                new MenuEntry("GUI 전체 전환 연출", "settings", "", () -> {
-                    if (tradeRoot != null) return;
-                    apply();
-                    minecraft.setScreen(new SceneMotionPanel(this, null));
-                }), new MenuEntry("그룹 전체 연출", "layers", "", this::openGroupMotion),
-                new MenuEntry("이벤트 알림 설정", "settings", "", () -> {
-                    if (tradeRoot != null) return;
-                    apply();
-                    minecraft.setScreen(new NoticePanel(this));
-                }), new MenuEntry("GUI 배경 효과", "settings", "", () -> {
-                    apply();
-                    minecraft.setScreen(new BackgroundPanel(this));
-                }), new MenuEntry("사용자 캔버스 설정", "settings", "", () -> {
+                }), new MenuEntry("사용자 캔버스 설정", "canvas", "", () -> {
                     if (tradeRoot != null) return;
                     apply();
                     minecraft.setScreen(new RuntimeCanvasPanel(this));
-                }), entry("환경 설정", "settings", "", "UI 설정"), entry("경제 방식 변경", "slot", "", "경제"), new MenuEntry("ESC 종료 확인: " + (l.confirmExit ? "ON" : "OFF"),
-                    "settings", "", () -> {
-                    checkpoint();
-                    l.confirmExit = !l.confirmExit;
-                    dirty = true;
-                }));
-                case 6 -> List.of(new MenuEntry((showProps() ? "✓ " : "□ ") + "속성 패널", "settings", "", () -> changeDock(() -> {
+                }),
+                    new MenuEntry("요소 자동 크기 / 간격", "resize", "", () -> { if (tradeRoot == null) { apply(); minecraft.setScreen(new ResponsiveSizingPanel(this)); } }),
+                    new MenuEntry("해상도 배치 미리보기", "monitor", "", () -> { if (tradeRoot == null) { apply(); minecraft.setScreen(new ResponsivePreviewPanel(this)); } }),
+                    new MenuEntry(windows.mark("transform") + "변형 창", "resize", "", () -> toggleInspector(false)),
+                    new MenuEntry(windows.mark("alignment") + "정렬 및 간격", "align", "", this::toggleAlignment));
+                case 8 -> List.of(new MenuEntry((showProps() ? "✓ " : "□ ") + "속성 패널", "panel", "", () -> changeDock(() -> {
                     boolean was = showProps();
                     prefs.dockHidden = false;
                     prefs.propsFold = was;
@@ -4812,24 +4817,21 @@ public class Studio {
                     boolean was = showLayers();
                     prefs.dockHidden = false;
                     prefs.layersFold = was;
-                })), new MenuEntry(windows.mark("transform") + "변형 창", "", "", () -> toggleInspector(false)), new MenuEntry(windows.mark("character") + "문자 편집 창",
-                    "", "", () -> toggleInspector(true)), new MenuEntry(windows.mark("font") + "폰트 라이브러리", "", "", this::toggleFonts),
-                    new MenuEntry(windows.mark("color") + "색상 선택", "", "", this::toggleColor), new MenuEntry(windows.mark("alignment") + "정렬 및 간격",
-                    "", "", this::toggleAlignment), new MenuEntry("자동 도킹: " + (prefs.floatingDocking ? "ON" : "OFF"), "",
+                })), new MenuEntry("자동 도킹: " + (prefs.floatingDocking ? "ON" : "OFF"), "dock",
                     "", () -> {
                     prefs.floatingDocking = !prefs.floatingDocking;
                     savePrefs();
-                }), new MenuEntry("모든 창 도킹 해제", "", "", windows::undockAll), new MenuEntry("모든 독립 창 닫기", "", "", windows::closeAll),
+                }), new MenuEntry("모든 창 도킹 해제", "undock", "", windows::undockAll), new MenuEntry("모든 독립 창 닫기", "close", "", windows::closeAll),
                     new MenuEntry("작업 공간 초기화", "recover", "", this::resetWorkspace));
-                case 7 -> List.of(new MenuEntry("API / 애드온 관리", "settings", "", () -> openAddonCenter(false)), new MenuEntry("선택 요소 개별 연결",
-                    "layers", "", () -> {
+                case 9 -> List.of(new MenuEntry("API / 애드온 관리", "addon", "", () -> openAddonCenter(false)), new MenuEntry("선택 요소 개별 연결",
+                    "link", "", () -> {
                     Element v = scrollTargetFor(selected);
                     if (v == null && !activeFolder.isBlank())
                         v = ScrollScene.marker(l, currentPage, activeFolder);
                     openDynamic(v, this);
-                }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
-                default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.8.1", "",
+                }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
+                default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.8.9", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -4952,7 +4954,7 @@ public class Studio {
                             EditorTheme.rounded(g, x + 2, y, 204, 19, 4, 0xff40536a);
                         if (!e.icon().isEmpty())
                             icon(g, e.icon(), x + 6, y + 3, 13);
-                        g.drawString(font, e.label(), x + 25, y + 6, e.action() == null ? 0xff88919d : 0xffe4e8ef, false);
+                        g.drawString(font, layerEllipsis(e.label(), Math.max(0, 174 - (e.shortcut().isEmpty() ? 0 : font.width(e.shortcut()) + 6))), x + 25, y + 6, e.action() == null ? 0xff88919d : 0xffe4e8ef, false);
                         g.drawString(font, e.shortcut(), x + 201 - font.width(e.shortcut()), y + 6, 0xffaab5c2, false);
                     }
                     if(rows.size()>visible){
@@ -5553,6 +5555,14 @@ public class Studio {
         }
 
         void paintPageElement(GuiGraphics g, Element a, int x, int y, int mx, int my, List<Element> frameElements, boolean hoverAllowed) {
+            if(!preview){paintSizedElement(g,a,x,y,mx,my,frameElements,hoverAllowed);return;}
+            var dimensions=responsiveRuntime.size(a);
+            int w=a.w,h=a.h;
+            try{a.w=dimensions.w();a.h=dimensions.h();paintSizedElement(g,a,x,y,mx,my,frameElements,hoverAllowed);}
+            finally{a.w=w;a.h=h;}
+        }
+
+        void paintSizedElement(GuiGraphics g, Element a, int x, int y, int mx, int my, List<Element> frameElements, boolean hoverAllowed) {
             double lx = (mx - bx()) / scale(), ly = (my - by()) / scale();
             double centerX = x + a.w / 2.0, centerY = y + a.h / 2.0;
             ElementMotion.Frame motion = ElementMotion.Frame.IDENTITY;
@@ -5875,7 +5885,7 @@ public class Studio {
             if (preview) {
                 MotionRuntime.transform(g, sceneMotion.frame(motionTime()), cw()/2.0, ch()/2.0);
                 prepareResponsive();
-                motionRuntime.begin(currentPage, frameElements, l,responsiveRuntime::shift);
+                motionRuntime.begin(currentPage, frameElements, l,responsiveRuntime::shift,responsiveRuntime::size);
                 paintScrollPage(g, mx, my, frameElements);
             } else
                 paintEditorPage(g, mx, my, frameElements);
@@ -5930,9 +5940,9 @@ public class Studio {
                         if (folderRow(a)) {
                             Folder f = folder(a.layerGroup);
                             int fx = px + depthOf(a) * 12;
-                            g.fill(fx + 30, y + 8, fx + 47, y + 20, 0xffd6b779);
-                            g.fill(fx + 30, y + 5, fx + 38, y + 9, 0xffd6b779);
-                            g.drawString(font, f.folded ? ">" : "v", fx + 49, y + 9, 0xffe4e8ef, false);
+                            EditorTheme.rounded(g, fx + 29, y + 3, 24, 22, 4, 0xff293440);
+                            icon(g, f.folded ? "folder" : "folder_open", fx + 33, y + 6, 16);
+                            icon(g, f.folded ? "next" : "down", fx + 51, y + 9, 8);
                             int tx = fx + 60;
                             g.drawString(font, layerEllipsis(f.name, width - 18 - tx), tx, y + 4, 0xffe4e8ef, false);
                             var members = groupMembers(a);
@@ -5948,12 +5958,11 @@ public class Studio {
                         int ix = px + 29 + indent;
                         if (child) {
                             for (int d = 0; d < depthOf(a); d++)
-                                g.fill(px + 29 + d * 12, y, px + 30 + d * 12, y + layerRow(), 0xff71839a);
-                            g.fill(ix - 12, y + 14, ix - 2, y + 15, 0xff71839a);
+                                g.fill(px + 29 + d * 12, y, px + 30 + d * 12, y + layerRow(), 0xff526274);
+                            g.fill(ix - 12, y + 14, ix - 2, y + 15, 0xff526274);
                         }
                         if (prefs.thumbnails) {
-                            g.fill(ix, y + 3, ix + 24, y + 25, 0xff191b20);
-                            g.renderOutline(ix, y + 3, 24, 22, 0xff505660);
+                            EditorTheme.rounded(g, ix, y + 3, 24, 22, 4, 0xff293440);
                             scaledScissor(g, ix + 1, y + 4, ix + 23, y + 24);
                             try {
                                 if (a.type.equals("image") || a.type.equals("button") && !a.normalImage.isBlank()) {
@@ -5962,32 +5971,23 @@ public class Studio {
                                         g.blit(thumb.id, ix + 2, y + 5, 0, 0, 20, 18, 20, 18);
                                     else
                                         icon(g, "image", ix + 5, y + 6, 14);
+                                } else if (QuestSlots.is(a)) {
+                                    icon(g, "quest", ix + 5, y + 7, 14);
                                 } else if (a.type.equals("slot")) {
                                     try {
                                         g.renderItem(stack(iconSource(a)), ix + 4, y + 6);
-                                    } catch (Exception ignored) {}
-                                } else if (a.type.equals("inventory")) {
-                                    for (int row = 0; row < 3; row++)
-                                        for (int col = 0; col < 3; col++)
-                                            g.renderOutline(ix + 5 + col * 5, y + 7 + row * 5, 4, 4, 0xffc2d0df);
-                                } else if (a.type.equals("player_model")) {
-                                    g.renderOutline(ix + 9, y + 5, 6, 6, 0xffc2d0df);
-                                    g.fill(ix + 8, y + 12, ix + 16, y + 18, 0xffc2d0df);
-                                    g.fill(ix + 8, y + 18, ix + 11, y + 22, 0xffc2d0df);
-                                    g.fill(ix + 13, y + 18, ix + 16, y + 22, 0xffc2d0df);
-                                } else if (QuestSlots.is(a)) {
-                                    icon(g, "quest", ix + 5, y + 7, 14);
-                                } else if (a.type.equals("text")) {
-                                    g.drawCenteredString(font, "T", ix + 12, y + 9, 0xffe4e8ef);
-                                } else if (ScrollScene.isScroll(a)) {
-                                    g.renderOutline(ix + 4, y + 6, 16, 16, 0xff78d9d5);
-                                    g.fill(ix + 15, y + 7, ix + 18, y + 21, 0xff37505a);
-                                    g.fill(ix + 15, y + 9, ix + 18, y + 15, 0xff9ac9df);
-                                    g.fill(ix + 7, y + 10, ix + 13, y + 11, 0xff92a5b5);
-                                    g.fill(ix + 7, y + 14, ix + 13, y + 15, 0xff92a5b5);
-                                    g.fill(ix + 7, y + 18, ix + 13, y + 19, 0xff92a5b5);
-                                } else
-                                    icon(g, a.type.equals("button") ? "button" : "text", ix + 5, y + 7, 14);
+                                    } catch (Exception ignored) {icon(g,"slot",ix+5,y+7,14);}
+                                } else {
+                                    String kind=switch(a.type){
+                                        case "inventory" -> "inventory";
+                                        case "player_model" -> "player";
+                                        case "scroll" -> "scroll";
+                                        case "slider" -> "settings";
+                                        case "button" -> "button";
+                                        default -> "text";
+                                    };
+                                    icon(g,kind,ix+5,y+7,14);
+                                }
                                 g.flush();
                             } finally {
                                 g.disableScissor();
@@ -6086,6 +6086,13 @@ public class Studio {
         }
 
         boolean previewAction(Element a, double lx, double ly, int ax, int ay, List<Element> frameElements) {
+            var dimensions=responsiveRuntime.size(a);
+            int w=a.w,h=a.h;
+            try{a.w=dimensions.w();a.h=dimensions.h();return previewSizedAction(a,lx,ly,ax,ay,frameElements);}
+            finally{a.w=w;a.h=h;}
+        }
+
+        boolean previewSizedAction(Element a, double lx, double ly, int ax, int ay, List<Element> frameElements) {
             var motion = motionRuntime.click(a);
             if (motion == null) return false;
             double[] inverse=motion.inverse(lx,ly,ax+a.w/2.0,ay+a.h/2.0);
