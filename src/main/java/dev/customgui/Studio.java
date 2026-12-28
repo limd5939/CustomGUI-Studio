@@ -4719,6 +4719,11 @@ public class Studio {
                     minecraft.setScreen(new DesignWorkspace(this, true));
                 }), new MenuEntry("선택 요소 연출 / 조건", "settings", "", this::openMotion),
                 new MenuEntry("애니메이션 타임라인", "settings", "", this::openTimeline),
+                new MenuEntry("컴포넌트 라이브러리", "layers", "", () -> {
+                    if (tradeRoot != null) return;
+                    apply();
+                    minecraft.setScreen(new ComponentLibraryPanel(this));
+                }),
                 new MenuEntry("GUI 전체 전환 연출", "settings", "", () -> {
                     if (tradeRoot != null) return;
                     apply();
@@ -4766,7 +4771,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.6", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.7", "",
                     "", null));
             };
             if (!shopEnabled())

@@ -40,13 +40,13 @@ final class MotionRuntime {
         now = System.nanoTime() / 1_000_000L;
         context = null;
         groups.begin(page,elements,layout,now);
-        timeline.begin(page,elements,now);
+        timeline.begin(page,elements,now,()->{if(context==null)context=context();return context;});
         IdentityHashMap<Element, Active> next = null;
         for (Element a : elements) {
             if (!configured(a)) continue;
             if (next == null) {
                 next = new IdentityHashMap<>();
-                context = context();
+                if(context==null)context = context();
             }
             Active v = active.get(a);
             if (v == null) v = new Active(a.motion.sanitized(), new ElementMotion.State());

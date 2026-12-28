@@ -16,6 +16,13 @@ class TimelineRuntimeCheck{
   check(m.click(button,1100));m.begin(1,elements,1200);near(m.frame(any).dx(),90);near(m.frame(self).dx(),0);
   check(m.click(self,1200));m.notice("buy",1200);m.begin(1,elements,1300);near(m.frame(self).dx(),90);near(m.frame(note).dx(),90);
   m.begin(2,elements,1400);near(m.frame(self).dx(),0);near(m.frame(note).dx(),0);near(m.frame(enter).dx(),100);
-  m.begin(2,List.of(button),1500);check(!m.contains(self));System.out.println("TimelineRuntimeCheck PASS");
+  m.begin(2,List.of(button),1500);check(!m.contains(self));var conditional=element("condition");conditional.timeline.condition.condition="sneaking";conditional.timeline.hideWhenFalse=true;
+  var off=new ElementMotion.Context(true,false,100,"",false);var on=new ElementMotion.Context(true,false,100,"",true);
+  m.begin(3,List.of(conditional),2000,()->off);check(!m.frame(conditional).draw());
+  m.begin(3,List.of(conditional),2100,()->on);near(m.frame(conditional).dx(),100);
+  m.begin(3,List.of(conditional),2300,()->on);near(m.frame(conditional).dx(),80);
+  m.begin(3,List.of(conditional),2400,()->off);check(!m.frame(conditional).interactive());
+  m.begin(3,List.of(conditional),2500,()->on);near(m.frame(conditional).dx(),100);
+  System.out.println("TimelineRuntimeCheck PASS");
  }
 }

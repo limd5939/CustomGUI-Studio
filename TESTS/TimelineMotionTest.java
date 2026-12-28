@@ -32,6 +32,9 @@ public final class TimelineMotionTest {
         double[] inverse=c.inverse(px,py,cx,cy);near(inverse[0],cx+x);near(inverse[1],cy+y);
         s.tracks[2].from=-200;s.tracks[0].start=90000;s.tracks[1].duration=0;s.tracks[3].easing=null;
         var safe=s.clean();check(safe.tracks[2].from==10&&safe.tracks[0].start==4000&&safe.tracks[1].duration==50&&safe.tracks[3].easing.equals("smooth"));
+        var keys=new TimelineMotion.Track(0);keys.enabled=true;keys.duration=1000;keys.easing="linear";keys.from=0;keys.to=0;
+        keys.keys.add(new TimelineMotion.Key(750,-100));keys.keys.add(new TimelineMotion.Key(250,100));keys.keys.add(new TimelineMotion.Key(1000,500));
+        keys=keys.clean(0);check(keys.keys.size()==2);near(keys.value(0,125),50);near(keys.value(0,500),0);near(keys.value(0,875),-50);
         check(!TimelineMotion.clean(null).enabled);System.out.println("TimelineMotionTest PASS");
     }
 }

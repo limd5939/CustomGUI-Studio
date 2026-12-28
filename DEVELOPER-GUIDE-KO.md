@@ -124,3 +124,9 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `MotionRuntime`: 기존 기본 애니메이션, 개별 타임라인, 그룹 변환 합성. 회전 포함 좌표 역변환으로 클릭 위치 계산.
 - `TimelinePanel`, `TimelineSample`: 트랙 시작/길이 편집, 시각적 바 드래그, 샘플 재생·탐색.
 - `TimelinePresets`: 로컬 3개 슬롯. 저장 시 GUI 종속 버튼 ID 제외. 복사/복제 시 함께 복사한 버튼의 ID 재연결.
+
+### 0.9.8.7
+- `TimelineMotion.Track.keys`: 시작/끝을 제외한 오프셋 ms 및 값, 최대 12개, 정렬/중복 처리.
+- `TimelineRuntime`: 조건 판정(프레임 공통 컨텍스트), 조건 상승 에지 트리거, 불충족 상태 처리.
+- `KeyframePanel`, `TimelineConditionPanel`: 초안 편집, 적용 전 원본 변경 없음.
+- `ComponentLibrary`, `ComponentLibraryPanel`: 클라이언트 로컬 디자인 슬롯, 원자적 JSON 저장, ID 재생성. 게임 명령 및 연동 정보는 복제하지 않음. 에셋은 기존 로컬 참조를 유지.
