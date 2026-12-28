@@ -1,4 +1,4 @@
-Custom GUI Studio 0.9.8.9 — Workspace & Responsive Layout Test
+Custom GUI Studio 0.9.9.0 — Icon & Template Sharing Test
 Forge 1.20.1 / Mohist / JDK 17.
 See START-HERE.txt, QUEST-AUTHORING-KO.txt and ADDON-MODULES-KO.txt.
 Run BUILD.bat to export the core mod JAR to OUTPUT.
@@ -12,3 +12,4 @@ Keyframes, conditional motion and component library: see UPDATE-0.9.8.7-KO.txt.
 Responsive layout, anchors and choice menus: see UPDATE-0.9.8.8-KO.txt.
 
 Workspace menu, layer icons, stretch and resolution layout preview: see UPDATE-0.9.8.9-KO.txt.
+Icon rendering fix and importable template gallery: see UPDATE-0.9.9.0-KO.txt.

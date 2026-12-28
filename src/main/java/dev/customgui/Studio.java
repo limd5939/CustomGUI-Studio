@@ -491,14 +491,20 @@ public class Studio {
 
     static void importZip(String n) throws IOException {
         dirs();
-        String target = n;
-        for (int i = 1; Files.exists(file(target)); i++)
-            target = n.substring(0, Math.min(n.length(), 54)) + "_" + i;
+        try (InputStream source = Files.newInputStream(ROOT.resolve("imports").resolve(safe(n) + ".zip"))) {
+            importSharedZip(n, source, List.of());
+        }
+    }
+
+    static String importSharedZip(String n, InputStream source, Collection<String> reserved) throws IOException {
+        dirs();
+        safe(n);
+        String target = SharedLayoutNames.available(n, reserved, candidate -> Files.exists(file(candidate)));
         Layout l = null;
         Map<String, byte[]> assets = new LinkedHashMap<>();
         Set<String> entries = new HashSet<>();
         long total = 0;
-        try (ZipInputStream z = new ZipInputStream(Files.newInputStream(ROOT.resolve("imports").resolve(n + ".zip")), java.nio.charset.StandardCharsets.UTF_8)) {
+        try (ZipInputStream z = new ZipInputStream(source, java.nio.charset.StandardCharsets.UTF_8)) {
             ZipEntry e;
             while ((e = z.getNextEntry()) != null) {
                 String k = e.getName();
@@ -524,11 +530,13 @@ public class Studio {
             if (a == null || a.type == null || !List.of("text", "button", "image", "slot", "slider", "scroll", "quest_slot", "inventory", "player_model").contains(a.type) || a.value == null
                 || a.w < 1 || a.h < 1 || a.w > 4096 || a.h > 4096)
                 throw new IOException("잘못된 요소");
-            if (!a.command.matches("trade:(buy|sell|close|input|add:-?[0-9]{1,4}|set:[0-9]{1,4})"))
+            if (a.command == null || !a.command.matches("trade:(buy|sell|close|input|add:-?[0-9]{1,4}|set:[0-9]{1,4})"))
                 a.command = "";
             a.buy = false;
             a.sell = false;
             a.eventCommand = "";
+            a.events = new ArrayList<>();
+            a.eventClose = false;
             a.watchMode = "off";
             for (String f : refs(a)) {
                 if (!assets.containsKey(f))
@@ -578,6 +586,7 @@ public class Studio {
         }
         if (Minecraft.getInstance().player != null)
             Minecraft.getInstance().player.displayClientMessage(Component.literal("가져오기 완료: " + target), false);
+        return target;
     }
 
     static class UiPrefs {
@@ -4831,7 +4840,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.8.9", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.0", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -10134,6 +10143,8 @@ public class Studio {
                 page = Math.min(Math.max(0, (names.size() - 1) / 6), page + 1);
                 rebuildWidgets();
             }, x + 45, height - 52, 40, 20));
+            addRenderableWidget(studioButton(Component.literal("예제 / 공유 ZIP"), b ->
+                minecraft.setScreen(new TemplateGallery(this)), x + 90, height - 52, 210, 20));
             name = new StudioField(font, x, height - 27, 200, 20, Component.literal("GUI 이름"));
             name.setMaxLength(64);
             addRenderableWidget(name);

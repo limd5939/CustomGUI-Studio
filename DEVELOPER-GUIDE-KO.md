@@ -145,3 +145,10 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - 일반 요소 렌더/클릭 동안만 크기를 적용하며 finally에서 원본 크기 복원.
 - ResponsivePreviewPanel: 실제 런타임 위치/크기 계산을 사용하는 배치 도식.
 - TESTS/ResponsiveSizingCheck.java: 크기 증가/축소, 연결 간격, 스크롤 및 원본 보존 검증.
+
+### 0.9.9.0 공유 템플릿
+- `EditorIcons`는 알파 정리된 아틀라스를 명시적 블렌딩 상태에서 렌더링한다.
+- `TemplateGallery`는 Manager의 서버 이름 목록을 이용해 복사본을 생성한다. 기존 서버 권한/전송 계층을 재사용하며 직접 발행하지 않는다.
+- `Studio.importSharedZip`은 스트림과 예약 이름을 입력으로 받으며 기존 이미지 검사/이름 매핑을 적용한다. 명령과 이벤트 단계는 가져올 때 정리된다.
+- `SharedLayoutNames`: 이름 충돌 회피 로직, 독립 테스트.
+- `TOOLS/generate_examples.py`: 원본 예제 및 PNG 생성기. Pillow 설치 시 재생성 가능. `TOOLS/generate_editor_icons.py`는 새 아틀라스를 재생성한다. 빌드 과정에 Python은 필요 없다. `EXAMPLE-GUI`와 리소스의 ZIP이 동일해야 한다.
