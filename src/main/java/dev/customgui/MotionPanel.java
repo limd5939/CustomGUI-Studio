@@ -89,6 +89,9 @@ final class MotionPanel extends Studio.ScaledScreen {
         }else if(tab==1){
             field("호버 %",draft.hover,x,y+61,h);field("클릭 %",draft.press,x+h+4,y+61,h);
             field("반복 폭 %",draft.pulse,x,y+97,h);field("반복 주기 ms",draft.period,x+h+4,y+97,h);
+            int c=ElementMotion.CURVES.indexOf(draft.easing);
+            btn("속도 곡선: "+ElementMotion.CURVE_LABELS.get(c)+"  ›",x,y+125,w,()->change(()->draft.easing=ElementMotion.CURVES.get((c+1)%ElementMotion.CURVES.size())));
+            btn("등장 / 퇴장 샘플 재생",x,y+150,w,()->{if(read())minecraft.setScreen(new MotionSample(this,draft.sanitized()));});
         }else{
             int i=ElementMotion.CONDITIONS.indexOf(draft.condition);
             btn("표시: "+ElementMotion.CONDITION_LABELS.get(i)+"  ›",x,y+47,w,()->change(()->draft.condition=ElementMotion.CONDITIONS.get((i+1)%ElementMotion.CONDITIONS.size())));
@@ -117,7 +120,7 @@ final class MotionPanel extends Studio.ScaledScreen {
         renderBackground(g);int x=px(),y=py();panel(g,x,y,pw(),254);
         g.drawString(font,font.plainSubstrByWidth("요소 연출 / "+element.layerName,pw()-24),x+12,y+7,EditorTheme.TEXT,false);
         for(var e:fields.entrySet())g.drawString(font,e.getKey(),e.getValue().getX()-4,e.getValue().getY()-11,0xffb8c5d4);
-        if(tab==1){g.drawString(font,"100% = 기본 크기 · 반복 폭 0 = 반복 없음",x+12,y+125,0xffaab8c8);g.drawString(font,"선택 일괄은 각 요소에 같은 설정을 적용합니다.",x+12,y+140,0xffaab8c8);}
+
         String help=tab==0?"직접 이동: 시작 X/Y · 그 외: 거리 px":tab==2?"플레이어 실제 상태 기준":"선택 일괄: 각 요소 독립 연출";
         g.drawString(font,font.plainSubstrByWidth(status.isBlank()?help:status,pw()-24),x+12,y+215,status.isBlank()?0xffaab8c8:0xffffba80);
         renderControls(g,mx,my,dt);

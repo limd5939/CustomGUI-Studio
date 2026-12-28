@@ -4,6 +4,20 @@ import java.util.List;
 
 /** Persisted options and deterministic, client-independent transition math. */
 final class ElementMotion {
+    static final List<String> CURVES = List.of("smooth","linear","easeIn","easeOut","easeInOut");
+    static final List<String> CURVE_LABELS = List.of("부드럽게","일정 속도","천천히 시작","천천히 끝","양끝 부드럽게");
+    static String easing(String s){return CURVES.contains(s == null ? "" : s)?s:"smooth";}
+    static double ease(String curve,double t){
+        t=clamp(t,0,1);
+        return switch(easing(curve)){
+            case "linear" -> t;
+            case "easeIn" -> t*t*t;
+            case "easeOut" -> 1-Math.pow(1-t,3);
+            case "easeInOut" -> t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+            default -> smooth(t);
+        };
+    }
+
     static final List<String> EFFECTS = List.of("none", "up", "down", "left", "right", "zoom", "custom", "fade");
     static final List<String> CONDITIONS = List.of("always", "survival", "creative", "low_health", "holding", "sneaking");
     static final List<String> EFFECT_LABELS = List.of("없음", "아래에서 위로", "위에서 아래로", "오른쪽에서 왼쪽", "왼쪽에서 오른쪽", "확대 등장", "직접 이동 (X/Y)", "페이드");
@@ -21,6 +35,7 @@ final class ElementMotion {
     static double smooth(double a) { a = clamp(a, 0, 1); return a * a * (3 - 2 * a); }
 
     static final class Settings {
+        String easing = "smooth";
         String effect = "none", condition = "always", heldItem = "minecraft:diamond";
         int duration = 280, delay = 0, distance = 24, hover = 100, press = 100, pulse = 0, period = 1200, health = 50;
         // 0 preserves the legacy effect-dependent starting scale (zoom 72%, otherwise 100%).
@@ -30,7 +45,7 @@ final class ElementMotion {
 
         Settings sanitized() {
             Settings s = new Settings();
-            s.effect = option(effect, EFFECTS); s.condition = option(condition, CONDITIONS);
+            s.easing = easing(easing); s.effect = option(effect, EFFECTS); s.condition = option(condition, CONDITIONS);
             s.heldItem = heldItem == null ? "" : heldItem.substring(0, Math.min(heldItem.length(), 128));
             s.duration = clamp(duration, 50, 2000); s.delay = clamp(delay, 0, 3000);
             s.distance = clamp(distance, 0, 2048);
@@ -101,7 +116,7 @@ final class ElementMotion {
             double travel = Math.abs(to - start);
             if (travel < 0.000001) return to;
             double t = (now - Math.max(changed, delayUntil)) / Math.max(1.0, s.duration * travel);
-            return start + (to - start) * smooth(t);
+            return start + (to - start) * ease(s.easing,t);
         }
 
         private Frame geometry(Settings s, double reactionScale, long now) {

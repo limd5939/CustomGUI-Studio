@@ -11,6 +11,7 @@ final class MotionRuntime {
     private record Active(ElementMotion.Settings config, ElementMotion.State state) {}
     private IdentityHashMap<Element, Active> active = new IdentityHashMap<>();
     private final IdentityHashMap<Element, ElementMotion.Frame> painted = new IdentityHashMap<>();
+    private final GroupMotionRuntime groups = new GroupMotionRuntime();
     private int page = Integer.MIN_VALUE;
     private long now;
     private ElementMotion.Context context;
@@ -29,7 +30,7 @@ final class MotionRuntime {
         return ElementMotion.supports(a.type) && a.motion != null && a.motion.active();
     }
 
-    void begin(int page, List<Element> elements) {
+    void begin(int page, List<Element> elements, Studio.Layout layout) {
         if (this.page != page) {
             active.clear();
             this.page = page;
@@ -37,6 +38,7 @@ final class MotionRuntime {
         painted.clear();
         now = System.nanoTime() / 1_000_000L;
         context = null;
+        groups.begin(page,elements,layout,now);
         IdentityHashMap<Element, Active> next = null;
         for (Element a : elements) {
             if (!configured(a)) continue;
@@ -53,23 +55,26 @@ final class MotionRuntime {
         else active = next;
     }
 
+    boolean animated(Element a) { return configured(a) || groups.contains(a); }
+
     ElementMotion.Frame paint(Element a, int x, int y, double lx, double ly, boolean hoverAllowed, boolean pressed) {
         Active v = active.get(a);
-        if (v == null) return ElementMotion.Frame.IDENTITY;
-        var base = v.state.base(v.config, now);
         double cx = x + a.w / 2.0, cy = y + a.h / 2.0;
+        var group = groups.frame(a,cx,cy);
+        if (v == null) { if(groups.contains(a))painted.put(a,group);return group; }
+        var base = GroupMotionRuntime.combine(group,v.state.base(v.config,now));
         boolean hover = hoverAllowed && !a.runtimeDisabled && base.interactive()
             && Studio.rotatedHit(a, base.inverseX(lx, cx), base.inverseY(ly, cy), x, y, a.w, a.h);
-        var frame = v.state.frame(v.config, hover, pressed, now);
+        var frame = GroupMotionRuntime.combine(group,v.state.frame(v.config, hover, pressed, now));
         painted.put(a, frame);
         return frame;
     }
 
     /** Click uses last displayed pose, but checks current condition again. */
     ElementMotion.Frame click(Element a) {
-        if (!configured(a)) return ElementMotion.Frame.IDENTITY;
+        if (!animated(a)) return ElementMotion.Frame.IDENTITY;
         var frame = painted.get(a);
-        if (frame == null || !frame.interactive() || !ElementMotion.allowed(a.motion, context())) return null;
+        if (frame == null || !frame.interactive() || configured(a) && !ElementMotion.allowed(a.motion, context())) return null;
         return frame;
     }
 
@@ -80,5 +85,5 @@ final class MotionRuntime {
         g.pose().translate(-cx, -cy, 0);
     }
 
-    void clear() { active.clear(); painted.clear(); page = Integer.MIN_VALUE; }
+    void clear() { groups.clear(); active.clear(); painted.clear(); page = Integer.MIN_VALUE; }
 }

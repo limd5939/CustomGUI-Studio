@@ -1,4 +1,4 @@
-Custom GUI Studio 0.9.8.4 — Notice & Motion Studio Test
+Custom GUI Studio 0.9.8.5 — Scene & Group Motion Test
 Forge 1.20.1 / Mohist / JDK 17.
 See START-HERE.txt, QUEST-AUTHORING-KO.txt and ADDON-MODULES-KO.txt.
 Run BUILD.bat to export the core mod JAR to OUTPUT.
@@ -7,4 +7,4 @@ Core elements: local inventory and player model. See UPDATE-0.9.8.0-KO.txt.
 Interactive canvas: see UPDATE-0.9.8.1-KO.txt.
 Player interactions and dialogs: see UPDATE-0.9.8.2-KO.txt.
 Element motion and visibility: see UPDATE-0.9.8.3-KO.txt.
-Event notices and advanced motion: see UPDATE-0.9.8.4-KO.txt.
+Scene and group transitions: see UPDATE-0.9.8.5-KO.txt.

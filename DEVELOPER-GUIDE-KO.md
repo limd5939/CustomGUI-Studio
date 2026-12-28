@@ -110,3 +110,10 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `ElementMotion`은 legacy 거리/확대 기본값 유지, 시작 배율/직접 X/Y 및 알파 보간 추가.
 - `MotionPaint`는 텍스처 상태를 finally에서 복원하고, 표면/텍스트는 명시적으로 알파 조합.
 - 프리셋은 Layout.motionPreset, 알림은 Layout.notice, 적용은 Undo 체크포인트.
+
+### 0.9.8.5: Scene & Group Motion
+- `SceneMotion`: GUI 전체 전환 설정/상태 기계, 순수 Java. 페이지 전환은 OUT → 실제 페이지 교체 → IN.
+- `GroupMotionRuntime`: 일반 그룹의 중심을 기준으로 이동·배율을 계산하고 `MotionRuntime`에서 기존 요소 프레임과 합성.
+- `SceneMotionPanel`, `MotionSample`: 설정 초안과 샘플 재생. 적용 전 영구 모델을 바꾸지 않음.
+- `Layout.sceneMotion`, `Folder.motion`, `ElementMotion.Settings.easing`: 기존 JSON 호환(미설정 시 연출 없음/기존 smooth).
+- 미리보기/실사용 전환 중 입력 보호; GUI 세계 배경과 이벤트 알림은 고정. 스크롤 그룹은 전체 GUI 연출만 지원.

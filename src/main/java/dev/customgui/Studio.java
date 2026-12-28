@@ -272,6 +272,7 @@ public class Studio {
         int page = 1;
         int emptyPosition = 0;
         boolean folded = false;
+        SceneMotion.Spec motion;
     }
 
     // Persisted layout model; transient runtime state is not stored in JSON.
@@ -296,6 +297,7 @@ public class Studio {
         RuntimeCanvas.Settings runtimeCanvas = new RuntimeCanvas.Settings();
         NoticeStyle notice = new NoticeStyle();
         ElementMotion.Settings motionPreset;
+        SceneMotion.Settings sceneMotion = new SceneMotion.Settings();
     }
 
     static void dirs() throws IOException {
@@ -2434,6 +2436,16 @@ public class Studio {
             minecraft.setScreen(new ScrollTools(this, v, new ArrayList<>(group)));
         }
 
+        void openGroupMotion() {
+            if (tradeRoot != null) return;
+            Folder f = folder(activeFolder);
+            if (f == null && selected != null) f = folder(selected.layerGroup);
+            if (f == null) { status = "레이어에서 그룹을 선택하세요"; return; }
+            if (!GroupMotionRuntime.eligible(l,f)) { status = "스크롤 그룹은 전체 연출만 지원합니다"; return; }
+            apply();
+            minecraft.setScreen(new SceneMotionPanel(this,f));
+        }
+
         void openMotion() {
             if (tradeRoot != null || selected == null || !ElementMotion.supports(selected.type)) {
                 status = "이미지 / 텍스트 / 버튼 / 아이템 / 퀘스트 슬롯을 선택하세요";
@@ -2553,6 +2565,15 @@ public class Studio {
         final Set<Element> group = new LinkedHashSet<>();
 
         public void tick() {
+            if (preview) {
+                long now = motionTime();
+                sceneMotion.start(now);
+                switch (sceneMotion.advance(now)) {
+                    case SWITCH_PAGE -> { currentPage = sceneMotion.targetPage(); motionRuntime.clear(); }
+                    case CLOSE -> { finishRuntimeClose(); return; }
+                    default -> {}
+                }
+            }
             AddonClient.poll();
             if (!preview && !shownModules.equals(AddonClient.state()) && !drag && !resize && !marquee && directText == null && !(getFocused() instanceof EditBox)) {
                 apply();
@@ -2883,6 +2904,7 @@ public class Studio {
                         l.runtimeCanvas = a.runtimeCanvas == null ? new RuntimeCanvas.Settings() : a.runtimeCanvas;
                         l.notice = NoticeStyle.from(a.notice);
                         l.motionPreset = a.motionPreset == null ? null : a.motionPreset.sanitized();
+                        l.sceneMotion = SceneMotion.clean(a.sceneMotion);
                         currentPage = Math.min(currentPage, l.pages);
                         select(null);
                     } catch (Exception e) {
@@ -2908,6 +2930,8 @@ public class Studio {
         final boolean preview;
         final RuntimeCanvas runtimeView;
         final MotionRuntime motionRuntime = new MotionRuntime();
+        final SceneMotion.Player sceneMotion;
+        static long motionTime() { return System.nanoTime() / 1_000_000L; }
         Element selected;
         EditBox value, command;
         EditBox[] geometry = new EditBox[4];
@@ -2926,6 +2950,7 @@ public class Studio {
             name = n;
             this.l = l;
             preview = p;
+            sceneMotion = new SceneMotion.Player(l.sceneMotion);
             runtimeView = new RuntimeCanvas(l.runtimeCanvas);
             if (migrate)
                 migrateTemplates(l);
@@ -3686,6 +3711,7 @@ public class Studio {
             l.runtimeCanvas = a.runtimeCanvas == null ? new RuntimeCanvas.Settings() : a.runtimeCanvas;
             l.notice = NoticeStyle.from(a.notice);
             l.motionPreset = a.motionPreset == null ? null : a.motionPreset.sanitized();
+            l.sceneMotion = SceneMotion.clean(a.sceneMotion);
             currentPage = Math.min(currentPage, l.pages);
             select(null);
             dirty = true;
@@ -4678,6 +4704,11 @@ public class Studio {
                     apply();
                     minecraft.setScreen(new DesignWorkspace(this, true));
                 }), new MenuEntry("선택 요소 연출 / 조건", "settings", "", this::openMotion),
+                new MenuEntry("GUI 전체 전환 연출", "settings", "", () -> {
+                    if (tradeRoot != null) return;
+                    apply();
+                    minecraft.setScreen(new SceneMotionPanel(this, null));
+                }), new MenuEntry("그룹 전체 연출", "layers", "", this::openGroupMotion),
                 new MenuEntry("이벤트 알림 설정", "settings", "", () -> {
                     if (tradeRoot != null) return;
                     apply();
@@ -4720,7 +4751,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)));
                 default -> List.of(new MenuEntry("단축키 안내", "settings", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.4", "",
+                    new MenuEntry("스크롤 사용 / 관리", "settings", "", this::openScrollTools), new MenuEntry("버전 0.9.8.5", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5436,7 +5467,7 @@ public class Studio {
             double lx = (mx - bx()) / scale(), ly = (my - by()) / scale();
             double centerX = x + a.w / 2.0, centerY = y + a.h / 2.0;
             ElementMotion.Frame motion = ElementMotion.Frame.IDENTITY;
-            if (preview && MotionRuntime.configured(a)) {
+            if (preview && motionRuntime.animated(a)) {
                 motion = motionRuntime.paint(a, x, y, lx, ly, hoverAllowed,
                     org.lwjgl.glfw.GLFW.glfwGetMouseButton(minecraft.getWindow().getWindow(), 0) == 1);
                 if (!motion.draw()) return;
@@ -5716,7 +5747,8 @@ public class Studio {
             inventoryHover = net.minecraft.world.item.ItemStack.EMPTY;
             inventoryHoverElement = null;
             int realMx = mx, realMy = my;
-            if (preview && (runtimeControlHit(mx, my) || runtimeView.dragButton != -1)) {
+            if (preview) sceneMotion.start(motionTime());
+            if (preview && (sceneMotion.busy() || runtimeControlHit(mx, my) || runtimeView.dragButton != -1)) {
                 mx = -100000;
                 my = -100000;
             }
@@ -5750,7 +5782,8 @@ public class Studio {
                 EditorTheme.artboard(g, cw(), ch());
             var frameElements = l.elements.stream().filter(this::visible).toList();
             if (preview) {
-                motionRuntime.begin(currentPage, frameElements);
+                MotionRuntime.transform(g, sceneMotion.frame(motionTime()), cw()/2.0, ch()/2.0);
+                motionRuntime.begin(currentPage, frameElements, l);
                 paintScrollPage(g, mx, my, frameElements);
             } else
                 paintEditorPage(g, mx, my, frameElements);
@@ -5761,7 +5794,7 @@ public class Studio {
                     PlayerElements.tooltip(g, font, inventoryHover, inventoryHoverElement, mx, my, width, height);
                 else
                     renderQuestHover(g, mx, my);
-                renderRuntimeControls(g, realMx, realMy);
+                if (!sceneMotion.busy()) renderRuntimeControls(g, realMx, realMy);
             }
             if (!preview) {
                 drawUserGuides(g);
@@ -6014,8 +6047,10 @@ public class Studio {
                 return false;
             if (a.type.equals("button") && a.targetPage != 0) {
                 int nextPage = Math.max(1, Math.min(l.pages, a.targetPage == - 1 ? currentPage - 1 : a.targetPage == - 2 ? currentPage + 1 : a.targetPage));
-                if (nextPage != currentPage) motionRuntime.clear();
-                currentPage = nextPage;
+                if (nextPage != currentPage && !sceneMotion.page(nextPage, motionTime())) {
+                    motionRuntime.clear();
+                    currentPage = nextPage;
+                }
                 return true;
             }
             if (shopEnabled() && a.type.equals("slot") && (a.buy || a.sell)) {
@@ -6114,6 +6149,7 @@ public class Studio {
         }
 
         public boolean clickUi(double x, double y, int b) {
+            if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.config.enabled)
                 return runtimePress(x, y, b);
             if (!preview && !cleanView && openMenu < 0 && layerMenuTarget == null && windows.click(x, y, b))
@@ -6327,6 +6363,7 @@ public class Studio {
         }
 
         public boolean scrollUi(double x, double y, double delta) {
+            if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.config.enabled) {
                 if (runtimeView.dragButton != -1 || sliderDrag != null || scrollScene.isDragging()) return true;
                 if (runtimeView.config.zoom && (hasControlDown() || runtimeControlHit(x, y))) {
@@ -6385,6 +6422,7 @@ public class Studio {
         }
 
         public boolean dragUi(double x, double y, int b, double dx, double dy) {
+            if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.drag(b, dx, dy, baseScale()))
                 return true;
             if (preview && b == 0 && scrollScene.drag(l, currentPage, (x - bx()) / scale(), (y - by()) / scale()))
@@ -6396,7 +6434,11 @@ public class Studio {
                 return true;
             }
             if (b == 0 && sliderDrag != null) {
-                double[] p = localPoint(sliderDrag, (x - bx()) / scale(), (y - by()) / scale(), sliderDragX, sliderDragY,
+                var motion = motionRuntime.click(sliderDrag);
+                if (motion == null) return true;
+                double lx = motion.inverseX((x - bx()) / scale(), sliderDragX + sliderDrag.w/2.0);
+                double ly = motion.inverseY((y - by()) / scale(), sliderDragY + sliderDrag.h/2.0);
+                double[] p = localPoint(sliderDrag, lx, ly, sliderDragX, sliderDragY,
                     sliderDrag.w, sliderDrag.h);
                 sliderSet(sliderDrag, l.elements.stream().filter(this::visible).toList(), p[0] - sliderDragX, p[1] - sliderDragY,
                     sliderDrag.w, sliderDrag.h);
@@ -6446,6 +6488,7 @@ public class Studio {
         }
 
         public boolean releaseUi(double x, double y, int b) {
+            if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.release(b))
                 return true;
             if (preview && b == 0 && scrollScene.release())
@@ -6553,14 +6596,21 @@ public class Studio {
             return super.releaseUi(x, y, b);
         }
 
+        private void finishRuntimeClose() {
+            minecraft.setScreen(parent);
+        }
+
+        private void requestRuntimeClose() {
+            if (sceneMotion.close(motionTime())) {
+                if (minecraft.screen != this) minecraft.setScreen(this);
+            } else finishRuntimeClose();
+        }
+
         public void onClose() {
-            if (preview && l.confirmExit) {
-                minecraft.setScreen(new ExitConfirm(this, () -> {
-                    if (parent != null)
-                        minecraft.setScreen(parent);
-                    else
-                        minecraft.setScreen(null);
-                }));
+            if (preview) {
+                if (sceneMotion.busy()) return;
+                if (l.confirmExit) minecraft.setScreen(new ExitConfirm(this, this::requestRuntimeClose));
+                else requestRuntimeClose();
                 return;
             }
             if (tradeRoot != null) {
@@ -6633,6 +6683,7 @@ public class Studio {
         }
 
         public boolean keyPressed(int key, int scan, int mods) {
+            if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.config.enabled && key == org.lwjgl.glfw.GLFW.GLFW_KEY_HOME) {
                 if (sliderDrag == null && !scrollScene.isDragging())
                     runtimeView.reset();
