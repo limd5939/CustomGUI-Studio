@@ -80,13 +80,14 @@ class GuiManagerScreen extends ScaledScreen {
         btn("›",x+36,y,32,()->{page=Math.min(GuiManagerModel.pages(shown.size(),per())-1,page+1);});
         btn("새 GUI",right()-146,y,68,()->minecraft.setScreen(new NameDialog(this,false,"")));
         btn("ZIP 가져오기",right()-74,y,74,()->minecraft.setScreen(new TemplateGallery(this)));
-        int bw=(w-20)/6;
+        int bw=(w-24)/7;
         btn("편집",x,height-27,bw,()->selectedAction(ClientSync::edit));
         btn("열기",x+bw+4,height-27,bw,()->selectedAction(ClientSync::open));
-        btn("분류 설정",x+2*(bw+4),height-27,bw,()->{if(picked.isEmpty())status="GUI를 선택하세요";else minecraft.setScreen(new NameDialog(this,true,selected));});
+        btn("분류",x+2*(bw+4),height-27,bw,()->{if(picked.isEmpty())status="GUI를 선택하세요";else minecraft.setScreen(new NameDialog(this,true,selected));});
         btn("즐겨찾기",x+3*(bw+4),height-27,bw,()->selectedAction(n->{if(!stars.add(n))stars.remove(n);refresh();savePrefs();}));
         btn("복제",x+4*(bw+4),height-27,bw,()->selectedAction(n->{if(!duplicatePending)minecraft.setScreen(new CopyDialog(this,n));}));
-        btn("삭제",x+5*(bw+4),height-27,bw,()->selectedAction(n->minecraft.setScreen(new StudioConfirm(ok->{minecraft.setScreen(this);if(ok)ClientSync.delete(n);},Component.literal("GUI 삭제"),Component.literal(n+" 삭제? 미디어는 유지됩니다.")))));
+        btn("이력",x+5*(bw+4),height-27,bw,()->selectedAction(n->minecraft.setScreen(new HistoryScreen(this,n))));
+        btn("삭제",x+6*(bw+4),height-27,bw,()->selectedAction(n->minecraft.setScreen(new StudioConfirm(ok->{minecraft.setScreen(this);if(ok)ClientSync.delete(n);},Component.literal("GUI 삭제"),Component.literal(n+" 삭제? 미디어는 유지됩니다.")))));
     }
     @Override protected void renderUi(GuiGraphics g,int mx,int my,float d){
         renderBackground(g);panel(g,5,5,width-10,height-10);int x=left(),w=right()-x;

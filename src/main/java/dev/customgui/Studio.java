@@ -4970,7 +4970,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.7", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.8", "",
                     "", null));
             };
             if (!shopEnabled())

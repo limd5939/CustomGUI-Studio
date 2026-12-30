@@ -3,7 +3,7 @@ loaderVersion="[47,)"
 license="All Rights Reserved"
 [[mods]]
 modId="customgui"
-version="0.9.9.7"
+version="0.9.9.8"
 displayName="Custom GUI Studio"
 description="GUI layout editor prototype"
 [[dependencies.customgui]]

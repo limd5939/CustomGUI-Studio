@@ -205,3 +205,8 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - GuiManagerModel / ManagerFolders: 경로 계층, 부모 필터, 경로 변경과 빈 폴더 삭제.
 - LayerAction: 컨텍스트 메뉴 항목을 기존 내부 액션 번호와 분리하고 새 액션을 연결.
 - StylePalette / PaletteStyles / PalettePanel: 검증된 로컬 색상 및 시각 속성 프리셋. 사용자 데이터 및 PNG 경로 비복사.
+
+## 0.9.9.8 저장 이력
+- HistoryStore: 서버 JSON 스냅샷, SHA-256 변경 검사, 20개 보존, 기존 이력 읽기.
+- HistoryScreen: GUI 매니저에서 OP 전용 요청(34~37), 서버 미디어 참조 검증 후 복구.
+- LayoutDiagnostics: 그룹 순환/중복 검사, 반복 카드 조회 재사용.

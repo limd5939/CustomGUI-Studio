@@ -14,7 +14,29 @@ final class LayoutDiagnostics {
             if(a.mediaId!=null&&!a.mediaId.isBlank())targets.merge(a.mediaId,1,Integer::sum);
             if(a.layerName!=null&&!a.layerName.isBlank()&&!Objects.equals(a.mediaId,a.layerName))targets.merge(a.layerName,1,Integer::sum);
         }
-        for(var f:l.folders)if(f!=null)groups.add(f.page+":"+f.id);
+        Map<String,Folder> folders=new HashMap<>();
+        for(var f:l.folders)if(f!=null){
+            String key=f.page+":"+f.id;
+            if(!groups.add(key))issues.add(new Issue("레이어 그룹 "+f.name,"그룹 ID 중복"));
+            folders.putIfAbsent(key,f);
+        }
+        for(var f:l.folders)if(f!=null){
+            Set<String> seen=new HashSet<>();
+            Folder step=f;
+            while(step!=null&&step.parent!=null&&!step.parent.isBlank()){
+                if(!seen.add(step.page+":"+step.id)){issues.add(new Issue("레이어 그룹 "+f.name,"그룹 순환 연결"));break;}
+                step=folders.get(step.page+":"+step.parent);
+            }
+        }
+        Map<Element,List<Element>> templates=new IdentityHashMap<>();
+        Set<Element> templateMembers=Collections.newSetFromMap(new IdentityHashMap<>());
+        for(var a:l.elements)if(a!=null&&DynamicLayout.configured(a)){
+            List<Element> cards;
+            try{cards=DynamicLayout.template(l,a,a.dynamicTemplate);}
+            catch(RuntimeException e){cards=List.of();}
+            templates.put(a,cards);templateMembers.addAll(cards);
+        }
+        var quests=QuestCatalog.sanitize(l.quests);
         var defaults=GuiVariables.sanitize(l.variableDefaults);
         if(l.variableDefaults==null||!defaults.equals(l.variableDefaults))issues.add(new Issue("GUI 변수","변수 이름 / 초기값 / 개수 오류"));
         Set<String> assets=new HashSet<>();
@@ -34,7 +56,7 @@ final class LayoutDiagnostics {
             if(a.layerGroup!=null&&!a.layerGroup.isBlank()&&!groups.contains(a.page+":"+a.layerGroup))issues.add(new Issue(label,"레이어 그룹 연결 누락"));
             if(a.visibility!=null&&a.visibility.active()&&(a.visibility.rules.size()>VisibilityRules.MAX||a.visibility.rules.stream().anyMatch(r->!VisibilityRules.valid(r))))issues.add(new Issue(label,"고급 표시 조건 값 오류"));
             if(a.visibility!=null&&a.visibility.active()&&a.visibility.rules.stream().anyMatch(r->r!=null&&"api".equals(r.type))){
-                boolean inTemplate=l.elements.stream().filter(Objects::nonNull).filter(DynamicLayout::configured).anyMatch(v->DynamicLayout.template(l,v,v.dynamicTemplate).contains(a));
+                boolean inTemplate=templateMembers.contains(a);
                 if(!inTemplate)issues.add(new Issue(label,"API 행 조건은 반복 카드 안에서만 동작"));
             }
             if(a.inputControl!=null&&(!"button".equals(a.type)||!FormInput.valid(a.inputControl)||!FormInput.initialCompatible(a.inputControl,defaults.get(a.inputControl.key))))issues.add(new Issue(label,"입력 요소 변수 / 초기값 연결 확인"));
@@ -62,10 +84,10 @@ final class LayoutDiagnostics {
                 }
             }
             if(DynamicLayout.configured(a)){
-                if(!DynamicLayout.usable(DynamicLayout.template(l,a,a.dynamicTemplate)))issues.add(new Issue(label,"반복 카드 템플릿 연결 확인"));
+                if(!DynamicLayout.usable(templates.get(a)))issues.add(new Issue(label,"반복 카드 템플릿 연결 확인"));
                 if(!dev.customgui.api.DynamicListApi.DEMO.equals(a.dynamicSource)&&!sources.contains(a.dynamicSource))issues.add(new Issue(label,"현재 API 연결 미확인: "+a.dynamicSource));
             }
-            if(QuestSlots.is(a)&&QuestCatalog.sanitize(l.quests).stream().noneMatch(q->q.id().equals(a.questId)))issues.add(new Issue(label,"등록된 퀘스트 없음"));
+            if(QuestSlots.is(a)&&quests.stream().noneMatch(q->q.id().equals(a.questId)))issues.add(new Issue(label,"등록된 퀘스트 없음"));
             try{for(String f:refs(a))if(assets.add(f)&&!validPng(f))issues.add(new Issue(label,"미디어 파일 오류: "+f));}
             catch(RuntimeException e){issues.add(new Issue(label,"미디어 설정 오류"));}
             if(issues.size()>=200){issues.add(new Issue("검사 한도","200개 이상 · 앞의 문제부터 수정"));break;}

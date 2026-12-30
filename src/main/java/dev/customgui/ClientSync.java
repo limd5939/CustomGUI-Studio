@@ -206,6 +206,10 @@ public final class ClientSync {
     }
 
     static void receive(Sync.Packet p) {
+        if(p.kind()==35||p.kind()==37){
+            if(Minecraft.getInstance().screen instanceof HistoryScreen history)history.receive(p);
+            return;
+        }
         if(p.kind()==33){
             if(Minecraft.getInstance().screen instanceof GuiManagerScreen m){
                 m.duplicatePending=false;m.status=new String(p.data(),java.nio.charset.StandardCharsets.UTF_8);

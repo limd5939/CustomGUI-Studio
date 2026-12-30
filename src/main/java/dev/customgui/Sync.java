@@ -17,8 +17,8 @@ import java.util.zip.*;
 // Forge transport, layout validation, content-addressed media transfer and server dispatch.
 final class Sync {
     static final int CHUNK = 24000, MAX = 300 * 1024 * 1024;
-    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "97",
-        "97"::equals, "97"::equals);
+    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "98",
+        "98"::equals, "98"::equals);
 
     record Packet(int kind, String name, int index, int count, byte[] data) {}
 
@@ -527,10 +527,7 @@ final class Sync {
             if (publish) {
                 l.remove("dynamicSnapshots");
                 l.remove("dynamicToken");
-                Path target = root.resolve("layouts").resolve(n + ".json");
-                if (Files.exists(target))
-                    atomic(root.resolve("backups").resolve(n + "-sync-" + System.nanoTime() + ".json"), Files.readAllBytes(target));
-                atomic(target, l.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                HistoryStore.replace(root,n,l.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),null);
             }
             return l;
         } finally {
@@ -695,10 +692,57 @@ final class Sync {
         NET.send(PacketDistributor.PLAYER.with(()->s),new Packet(33,target,ok?1:0,0,message.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
+    /** Administrator-only history requests; disk work stays off the server tick. */
+    static void history(ServerPlayer s, Packet p) {
+        final int response = p.kind == 34 ? 35 : 37;
+        if (!s.hasPermissions(2)) {
+            historyReply(s,p,response,false,"관리자 권한 필요");
+            return;
+        }
+        if (p.data.length > 768) {
+            historyReply(s,p,response,false,"이력 요청 크기 오류");
+            return;
+        }
+        IO.execute(() -> {
+            try {
+                if (p.kind == 34) {
+                    var listing=HistoryStore.list(ServerEconomy.ROOT,p.name);
+                    if ("missing".equals(listing.revision())) throw new IOException("등록된 GUI 없음");
+                    historyReply(s,p,response,true,new Gson().toJson(listing));
+                } else {
+                    String[] args=new String(p.data,java.nio.charset.StandardCharsets.UTF_8).split("\\n",-1);
+                    if (args.length != 2 || !args[1].matches("[a-f0-9]{64}")) throw new IOException("이력 요청 오류");
+                    byte[] old=HistoryStore.read(ServerEconomy.ROOT,p.name,args[0]);
+                    var layout=JsonParser.parseString(new String(old,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                    for (String f:refs(layout)) {
+                        if(!f.matches(HASH_NAME)) throw new IOException("이전 미디어 이름 오류");
+                        Path asset=ServerEconomy.ROOT.resolve("textures").resolve(f);
+                        if(!Files.isRegularFile(asset)||!canonical(asset,f).equals(f)) throw new IOException("이전 미디어 누락: "+f);
+                        validate(f,asset);
+                    }
+                    boolean changed=HistoryStore.replace(ServerEconomy.ROOT,p.name,old,args[1]);
+                    s.getServer().execute(() -> {
+                        if(changed) opened.values().removeIf(v -> v.startsWith(p.name+":"));
+                        historyReply(s,p,response,true,changed?"복구 완료 · 기존 저장본 백업됨":"현재 저장본과 동일합니다");
+                    });
+                }
+            } catch (Exception e) {
+                historyReply(s,p,response,false,e instanceof IOException?Objects.toString(e.getMessage(),"이력 처리 실패"):"이력 데이터 오류");
+            }
+        });
+    }
+    private static void historyReply(ServerPlayer s,Packet p,int kind,boolean ok,String message) {
+        byte[] data=message.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        if(data.length>CHUNK){ok=false;data="이력 응답 크기 초과".getBytes(java.nio.charset.StandardCharsets.UTF_8);}
+        NET.send(PacketDistributor.PLAYER.with(()->s),new Packet(kind,p.name,ok?1:0,p.index,data));
+    }
+
     static void server(ServerPlayer s, Packet p) {
         try {
             name(p.name);
-            if (p.kind == 32) {
+            if (p.kind == 34 || p.kind == 36) {
+                history(s,p);
+            } else if (p.kind == 32) {
                 duplicate(s,p);
             } else if (p.kind == 30) {
                 DynamicServer.modules(s, p);
@@ -713,12 +757,7 @@ final class Sync {
             } else if (p.kind == 16) {
                 if (!s.hasPermissions(2))
                     throw new IOException("관리자 권한 필요");
-                Path f = ServerEconomy.ROOT.resolve("layouts").resolve(p.name + ".json");
-                if (Files.exists(f)) {
-                    atomic(ServerEconomy.ROOT.resolve("backups").resolve(p.name + "-deleted-" + System.nanoTime() + ".json"),
-                        Files.readAllBytes(f));
-                    Files.delete(f);
-                }
+                HistoryStore.delete(ServerEconomy.ROOT,p.name);
                 opened.values().removeIf(v -> v.startsWith(p.name + ":"));
                 NET.send(PacketDistributor.PLAYER.with(() -> s), new Packet(17, p.name, 0, 0, new byte[0]));
             } else if (p.kind == 14) {
