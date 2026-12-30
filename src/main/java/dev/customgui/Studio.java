@@ -2648,6 +2648,7 @@ public class Studio {
         int markMode;
         int draftTicks;
         String clipboard = "";
+        Element designClipboard;
         final Set<Element> group = new LinkedHashSet<>();
 
         public void tick() {
@@ -2937,6 +2938,22 @@ public class Studio {
                 clipboard = G.toJson(group.isEmpty() ? List.of(selected) : new ArrayList<>(group));
         }
 
+        void copyDesign(){
+            apply();if(selected==null){status="요소를 선택하세요";return;}
+            designClipboard=G.fromJson(G.toJson(selected),Element.class);status="디자인 복사 완료";
+        }
+
+        void pasteDesign(){
+            if(designClipboard==null){status="먼저 디자인을 복사하세요";return;}
+            apply();
+            var targets=(group.isEmpty()?(selected==null?List.<Element>of():List.of(selected)):new ArrayList<>(group))
+                .stream().filter(a->!a.locked&&DesignClipboard.compatible(designClipboard,a)).toList();
+            if(targets.isEmpty()){status="같은 종류의 잠금 해제 요소를 선택하세요";return;}
+            checkpoint();
+            for(Element a:targets)DesignClipboard.paste(designClipboard,a);
+            refreshSelection(selected);status=targets.size()+"개 디자인 적용";
+        }
+
         void pasteSelection() {
             if (clipboard.isBlank())
                 return;
@@ -3027,6 +3044,7 @@ public class Studio {
         final Layout l;
         final GuiVariables.Bank variables;
         InlineInput inlineInput;
+        boolean captureThumbnail;
         PersonalVariables personalVariables;
         int personalTicks;
         final boolean preview;
@@ -4775,6 +4793,8 @@ public class Studio {
                 case 1 -> List.of(new MenuEntry("실행 취소", "recover", "Ctrl+Z", () -> restore(undo, redo)), new MenuEntry("다시 실행",
                     "redo", "Ctrl+Y", () -> restore(redo, undo)), new MenuEntry("복사", "duplicate", "Ctrl+C", this::copySelection),
                     new MenuEntry("붙여넣기", "paste", "Ctrl+V", this::pasteSelection),
+                    new MenuEntry("디자인 복사", "duplicate", "", this::copyDesign),
+                    new MenuEntry("디자인 붙여넣기", "paste", "", this::pasteDesign),
                     new MenuEntry("그룹 단위 선택: " + (prefs.selectGroupOnCanvas ? "ON" : "OFF"), "layers", "Alt: 개별", () -> {
                         prefs.selectGroupOnCanvas = !prefs.selectGroupOnCanvas;
                         savePrefs();
@@ -4891,7 +4911,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.5", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.6", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -6153,6 +6173,10 @@ public class Studio {
                     }
                 }
             }
+            if(captureThumbnail&&preview&&parent!=null){
+                captureThumbnail=false;g.flush();
+                dynamicNotice(ManagerThumbs.capture(name)?"GUI 썸네일 저장 완료":"썸네일 저장 실패");
+            }
         }
 
         boolean previewAction(Element a, double lx, double ly, int ax, int ay, List<Element> frameElements) {
@@ -6869,6 +6893,7 @@ public class Studio {
                 inlineInput.field.keyPressed(key,scan,mods);return true;
             }
             if (preview && sceneMotion.busy()) return true;
+            if(preview&&parent!=null&&key==84&&hasControlDown()&&hasShiftDown()){captureThumbnail=true;return true;}
             if (preview && runtimeView.config.enabled && key == org.lwjgl.glfw.GLFW.GLFW_KEY_HOME) {
                 if (sliderDrag == null && !scrollScene.isDragging())
                     runtimeView.reset();

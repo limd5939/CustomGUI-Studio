@@ -670,10 +670,37 @@ final class Sync {
         download(s, n, 3, known, layout);
     }
 
+    /** Clone saved authored data, never overwrite an existing layout. */
+    static void duplicate(ServerPlayer s,Packet p){
+        String target=p.name; boolean ok=false;String message="복제 실패";
+        Path tmp=null;
+        try{
+            if(!s.hasPermissions(2))throw new IOException("관리자 권한 필요");
+            if(p.data.length>256)throw new IOException("이름 길이 오류");
+            String requested=new String(p.data,java.nio.charset.StandardCharsets.UTF_8);
+            name(requested);target=requested;
+            Path dir=ServerEconomy.ROOT.resolve("layouts"),source=dir.resolve(p.name+".json"),dest=dir.resolve(target+".json");
+            if(!Files.isRegularFile(source)||Files.size(source)>4*1024*1024)throw new IOException("저장된 원본이 없습니다");
+            try(var files=Files.list(dir)){
+                if(files.anyMatch(f->f.getFileName().toString().equalsIgnoreCase(dest.getFileName().toString())))throw new IOException("이미 등록된 이름");
+            }
+            JsonObject data=JsonParser.parseString(Files.readString(source)).getAsJsonObject();
+            refs(data);data.addProperty("variableStorageId",UUID.randomUUID().toString());
+            data.remove("dynamicToken");data.remove("dynamicSnapshots");
+            tmp=Files.createTempFile(dir,"clone-", ".tmp");Files.writeString(tmp,data.toString());
+            if(Files.size(tmp)>4*1024*1024)throw new IOException("GUI 크기 초과");
+            Files.move(tmp,dest);ok=true;message="복제 완료";
+        }catch(Exception e){message=e instanceof IOException?Objects.toString(e.getMessage(),"복제 실패"):"복제 데이터 오류";}
+        finally{if(tmp!=null)try{Files.deleteIfExists(tmp);}catch(IOException ignored){}}
+        NET.send(PacketDistributor.PLAYER.with(()->s),new Packet(33,target,ok?1:0,0,message.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
     static void server(ServerPlayer s, Packet p) {
         try {
             name(p.name);
-            if (p.kind == 30) {
+            if (p.kind == 32) {
+                duplicate(s,p);
+            } else if (p.kind == 30) {
                 DynamicServer.modules(s, p);
             } else if (p.kind == 28) {
                 DynamicServer.previewSample(s, p);

@@ -18,6 +18,11 @@ final class LayoutDiagnostics {
         var defaults=GuiVariables.sanitize(l.variableDefaults);
         if(l.variableDefaults==null||!defaults.equals(l.variableDefaults))issues.add(new Issue("GUI 변수","변수 이름 / 초기값 / 개수 오류"));
         Set<String> assets=new HashSet<>();
+        if(l.variablePersistent!=null&&l.variablePersistent.stream().anyMatch(k->!defaults.containsKey(k)))issues.add(new Issue("GUI 변수","영구 저장 변수의 초기값이 없습니다"));
+        Map<String,Element> byId=new HashMap<>();
+        for(Element a:l.elements)if(a!=null&&a.mediaId!=null)byId.putIfAbsent(a.mediaId,a);
+        for(Folder f:l.folders)if(f!=null&&f.parent!=null&&!f.parent.isBlank()&&(!groups.contains(f.page+":"+f.parent)||f.parent.equals(f.id)))issues.add(new Issue("레이어 그룹 "+f.name,"상위 그룹 연결 오류"));
+
         Set<String> sources=new HashSet<>(AddonClient.state());
         for(int i=0;i<l.elements.size();i++){
             var a=l.elements.get(i);
@@ -35,10 +40,23 @@ final class LayoutDiagnostics {
             if(a.inputControl!=null&&(!"button".equals(a.type)||!FormInput.valid(a.inputControl)||!FormInput.initialCompatible(a.inputControl,defaults.get(a.inputControl.key))))issues.add(new Issue(label,"입력 요소 변수 / 초기값 연결 확인"));
             if(("text".equals(a.type)||"button".equals(a.type))&&GuiVariables.references(a.value).stream().anyMatch(k->!defaults.containsKey(k)))issues.add(new Issue(label,"표시 변수 누락"));
             if(a.visibility!=null&&a.visibility.active()&&a.visibility.rules.stream().anyMatch(r->r!=null&&"var".equals(r.type)&&!defaults.containsKey(r.key)))issues.add(new Issue(label,"표시 조건 변수 누락"));
+            if(a.anchor!=null&&"linked".equals(a.anchor.mode)){
+                Set<Element> seen=Collections.newSetFromMap(new IdentityHashMap<>());
+                Element step=a;
+                while(step!=null&&step.anchor!=null&&"linked".equals(step.anchor.mode)){
+                    if(!seen.add(step)){issues.add(new Issue(label,"앵커 순환 연결"));break;}
+                    Element next=byId.get(step.anchor.target);
+                    if(next==null||next.page!=a.page){issues.add(new Issue(label,"앵커 대상 누락 또는 다른 페이지"));break;}
+                    step=next;
+                }
+            }
             if(a.clickEvents!=null&&!a.clickEvents.isEmpty()){
                 if(!ClickSequences.supports(a)||a.clickEvents.size()>32)issues.add(new Issue(label,"클릭 이벤트 지원 요소 / 개수 확인"));
-                for(var e:a.clickEvents){
+                for(int step=0;step<a.clickEvents.size();step++){
+                    var e=a.clickEvents.get(step);
                     if(!ClickSequences.valid(e,l.pages)||!ClickSequences.linked(e,defaults)){issues.add(new Issue(label,"클릭 이벤트 값 또는 페이지 오류"));continue;}
+                    int skip="skip".equals(e.kind)?GuiVariables.skip(e.value):"if_var".equals(e.kind)?GuiVariables.branch(e.value).skip():0;
+                    if(skip>a.clickEvents.size()-step-1)issues.add(new Issue(label,"분기 이동 범위가 이벤트 목록을 벗어납니다"));
                     if(ClickEventRules.target(e.kind)&&targets.getOrDefault(e.value,0)!=1)
                         issues.add(new Issue(label,"이벤트 대상 없음 또는 이름 중복: "+e.value));
                 }

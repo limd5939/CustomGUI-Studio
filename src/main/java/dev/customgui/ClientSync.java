@@ -92,6 +92,10 @@ public final class ClientSync {
         Sync.NET.sendToServer(new Sync.Packet(16, n, 0, 0, new byte[0]));
     }
 
+    static void duplicate(String source,String target){
+        Sync.NET.sendToServer(new Sync.Packet(32,source,0,0,target.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
     static void manage() {
         request("list", 6, 7);
     }
@@ -202,6 +206,13 @@ public final class ClientSync {
     }
 
     static void receive(Sync.Packet p) {
+        if(p.kind()==33){
+            if(Minecraft.getInstance().screen instanceof GuiManagerScreen m){
+                m.duplicatePending=false;m.status=new String(p.data(),java.nio.charset.StandardCharsets.UTF_8);
+                if(p.index()==1){ManagerThumbs.delete(p.name());manage();}
+            }
+            return;
+        }
         if (p.kind() == 31) {
             AddonClient.receive(p);
             return;
@@ -240,6 +251,7 @@ public final class ClientSync {
         try {
             if (p.kind() == 17) {
                 java.nio.file.Files.deleteIfExists(Studio.file(p.name()));
+                ManagerThumbs.delete(p.name());
                 manage();
                 return;
             }

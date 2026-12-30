@@ -190,3 +190,9 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - PersonalVariables: opt-in client-local values; Layout.variablePersistent and variableStorageId are authored settings, not player values.
 - InlineInput: existing element painter and focus routing; no separate network input packet.
 - BranchPanel: structured editor for existing ClickSequences branch syntax.
+
+### 0.9.9.6
+- ManagerThumbs: 미리보기 명시적 캡처, 로컬 스코프, 페이지 단위 텍스처 생명주기.
+- GuiManagerScreen: 다중 선택/분류 및 복제 요청. Sync 패킷 32/33, 서버 OP 권한과 중복 이름 검증.
+- DesignClipboard: 명시적 시각 필드 복사, 대상의 기능/ID/좌표 보존.
+- LayoutDiagnostics: 앵커 및 분기 등 연결 검사, DiagnosticsScreen에서 경고 요소 이동.
