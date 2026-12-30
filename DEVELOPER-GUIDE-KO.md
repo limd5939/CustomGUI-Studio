@@ -183,3 +183,10 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `ClickSequences`: bounded forward-only branch; no loops or variable interpolation in commands.
 - `VisibilityRules`: var rules read the live Bank; never authorize server actions.
 - persisted: Layout.variableDefaults, Element.inputControl. Runtime Bank is editor-local.
+
+### 0.9.9.5
+- GuiManagerModel, GuiManagerScreen: name-only server library; local category/favorite metadata.
+- ClientScope: hashed local server/world/account scope; atomic replace of bounded properties files.
+- PersonalVariables: opt-in client-local values; Layout.variablePersistent and variableStorageId are authored settings, not player values.
+- InlineInput: existing element painter and focus routing; no separate network input packet.
+- BranchPanel: structured editor for existing ClickSequences branch syntax.

@@ -286,6 +286,8 @@ public class Studio {
     static class Layout {
         String apiDefaultSource = "";
         Map<String,String> variableDefaults = new LinkedHashMap<>();
+        ArrayList<String> variablePersistent=new ArrayList<>();
+        String variableStorageId=UUID.randomUUID().toString();
         ArrayList<ShopCatalog.Product> shopProducts = new ArrayList<>();
         ArrayList<QuestCatalog.Quest> quests = new ArrayList<>();
         transient Map<String, BindingData.Sample> bindingSamples = new LinkedHashMap<>();
@@ -520,6 +522,8 @@ public class Studio {
         Set<String> needed = review.needed;
         l.shopProducts = new ArrayList<>(ShopCatalog.sanitize(l.shopProducts));
         l.variableDefaults = GuiVariables.sanitize(l.variableDefaults);
+        l.variablePersistent=new ArrayList<>(GuiVariables.persistent(l.variablePersistent,l.variableDefaults));
+        l.variableStorageId=UUID.randomUUID().toString();
         l.quests = new ArrayList<>(QuestCatalog.sanitize(l.quests));
         if (l.verticalGuides == null) l.verticalGuides = new ArrayList<>();
         if (l.horizontalGuides == null) l.horizontalGuides = new ArrayList<>();
@@ -1231,6 +1235,10 @@ public class Studio {
             }, {
                 "사용자 입력", "선택 목록", "input_select"
             }, {
+                "사용자 입력", "숫자 입력", "input_number"
+            }, {
+                "사용자 입력", "라디오 버튼", "input_radio"
+            }, {
                 "기본 아이템", "아이템 표시", "slot"
             }, {
                 "플레이어", "내 인벤토리", "inventory"
@@ -1311,8 +1319,8 @@ public class Studio {
                     g.drawString(font, (closed.contains(a[0]) ? "▸ " : "▾ ") + a[1], left() + 6, yy + 6, 0xffe4e8ef, false);
                 else {
                     String ic = switch (a[2]) {
-                        case "text", "input_text" -> "text";
-                        case "input_check", "input_select" -> "button";
+                        case "text", "input_text", "input_number" -> "text";
+                        case "input_check", "input_select", "input_radio" -> "button";
                         case "slot", "shop_slot", "inventory" -> "slot";
                         case "quest_slot" -> "quest";
                         case "png", "gif", "mp4" -> "image";
@@ -1375,10 +1383,10 @@ public class Studio {
             Element e = new Element();
             e.page = owner.currentPage;
             if(type.startsWith("input_")) {
-                e.type="button"; e.inputControl=new FormInput.Spec(); e.inputControl.type=type.substring(6);
+                e.type="button"; e.inputControl=new FormInput.Spec(); e.inputControl.type=type.substring(6);e.inputControl.inline=true;
                 var defaults=GuiVariables.sanitize(owner.l.variableDefaults);
                 e.inputControl.key=GuiVariables.nextKey(defaults);
-                defaults.put(e.inputControl.key,switch(e.inputControl.type){case "check"->"false";case "select"->"항목 1";default->"";});
+                defaults.put(e.inputControl.key,switch(e.inputControl.type){case "check"->"false";case "select","radio"->"항목 1";case "number"->"0";default->"";});
                 owner.l.variableDefaults=defaults;
                 e.value=FormInput.LABELS.get(FormInput.TYPES.indexOf(e.inputControl.type)); e.layerName=e.value; e.w=140;e.h=24;SurfaceStyle.newElement(e);
             } else if (List.of("volume", "seek", "progress").contains(type)) {
@@ -2643,11 +2651,13 @@ public class Studio {
         final Set<Element> group = new LinkedHashSet<>();
 
         public void tick() {
+            if(inlineInput!=null)inlineInput.field.tick();
+            if(personalVariables!=null&&++personalTicks%40==0)personalVariables.flush();
             if (preview) {
                 long now = motionTime();
                 sceneMotion.start(now);
                 switch (sceneMotion.advance(now)) {
-                    case SWITCH_PAGE -> { currentPage = sceneMotion.targetPage(); motionRuntime.clear(); }
+                    case SWITCH_PAGE -> { inlineInput=null;currentPage = sceneMotion.targetPage(); motionRuntime.clear(); }
                     case CLOSE -> { finishRuntimeClose(); return; }
                     default -> {}
                 }
@@ -2982,6 +2992,8 @@ public class Studio {
                         l.apiDefaultSource = Objects.toString(a.apiDefaultSource, "");
                         l.shopProducts = new ArrayList<>(ShopCatalog.sanitize(a.shopProducts));
             l.variableDefaults = GuiVariables.sanitize(a.variableDefaults);
+            l.variablePersistent=new ArrayList<>(GuiVariables.persistent(a.variablePersistent,l.variableDefaults));
+            l.variableStorageId=a.variableStorageId;
                         l.quests = new ArrayList<>(QuestCatalog.sanitize(a.quests));
                         l.economy = a.economy;
                         l.confirmExit = a.confirmExit;
@@ -3014,6 +3026,9 @@ public class Studio {
         final String name;
         final Layout l;
         final GuiVariables.Bank variables;
+        InlineInput inlineInput;
+        PersonalVariables personalVariables;
+        int personalTicks;
         final boolean preview;
         final RuntimeCanvas runtimeView;
         final ResponsiveRuntime responsiveRuntime=new ResponsiveRuntime();
@@ -3810,6 +3825,8 @@ public class Studio {
             l.apiDefaultSource = Objects.toString(a.apiDefaultSource, "");
             l.shopProducts = new ArrayList<>(ShopCatalog.sanitize(a.shopProducts));
             l.variableDefaults = GuiVariables.sanitize(a.variableDefaults);
+            l.variablePersistent=new ArrayList<>(GuiVariables.persistent(a.variablePersistent,l.variableDefaults));
+            l.variableStorageId=a.variableStorageId;
             l.quests = new ArrayList<>(QuestCatalog.sanitize(a.quests));
             l.economy = a.economy;
             l.confirmExit = a.confirmExit;
@@ -4874,7 +4891,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.4", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.5", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5085,8 +5102,10 @@ public class Studio {
                 l.canvasW = Math.max(1, minecraft.getWindow().getGuiScaledWidth() - 300);
                 l.canvasH = Math.max(1, minecraft.getWindow().getGuiScaledHeight() - 56);
             }
-            if (preview)
+            if (preview) {
+                if(parent==null&&tradeRoot==null&&personalVariables==null)personalVariables=new PersonalVariables(this);
                 return;
+            }
             if (!wideDock()) {
                 layerDock = true;
                 legacyInit();
@@ -5579,6 +5598,7 @@ public class Studio {
         }
 
         public void removed() {
+            inlineInput=null;if(personalVariables!=null)personalVariables.flush();
             dynamicClient.close();
             scrollScene.cancel();
             sliderDrag = null;
@@ -5648,7 +5668,8 @@ public class Studio {
                         if (DesignData.active(a, hover, pressed, a.runtimeDisabled) != null || !MotionPaint.texture(g, fadeOpacity, () -> drawButtonImage(g, a, frameElements,
                             hover, pressed, x, y, a.w, a.h)))
                             SurfaceRenderer.draw(g, a, x, y, a.w, a.h, hover, pressed, a.runtimeDisabled, fadeOpacity);
-                        styledText(g, font, a, bound == null ? a.value : bound, x, y, a.w, a.h, true, false, bound != null || a.dynamicGenerated, fadeOpacity);
+                        if(preview&&inlineInput!=null&&inlineInput.element==a)inlineInput.draw(g,x,y,a.w,a.h);
+                        else styledText(g, font, a, bound == null ? a.value : bound, x, y, a.w, a.h, true, false, bound != null || a.dynamicGenerated, fadeOpacity);
                     }
                     case "inventory", "player_model" -> {
                         double[] pointer = localPoint(a, lx, ly, x, y, a.w, a.h);
@@ -5932,7 +5953,10 @@ public class Studio {
                 MotionRuntime.transform(g, sceneMotion.frame(motionTime()), cw()/2.0, ch()/2.0);
                 prepareResponsive();
                 motionRuntime.begin(currentPage, frameElements, l,responsiveRuntime::shift,responsiveRuntime::size);
+                if(inlineInput!=null&&(inlineInput.element.runtimeDisabled||!visible(inlineInput.element)))inlineInput=null;
+                if(inlineInput!=null)inlineInput.painted=false;
                 paintScrollPage(g, mx, my, frameElements);
+                if(inlineInput!=null&&!inlineInput.painted)inlineInput=null;
             } else
                 paintEditorPage(g, mx, my, frameElements);
             g.pose().popPose();
@@ -6300,6 +6324,7 @@ public class Studio {
         }
 
         public boolean clickUi(double x, double y, int b) {
+            if(inlineInput!=null){if(inlineInput.mouse(x,y,b,uiFactor))return true;if(inlineInput.commit())inlineInput=null;return true;}
             if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.config.enabled)
                 return runtimePress(x, y, b);
@@ -6514,6 +6539,7 @@ public class Studio {
         }
 
         public boolean scrollUi(double x, double y, double delta) {
+            if(inlineInput!=null)return true;
             if(preview) VisibilityRuntime.refresh(l,variables.values());
             if(preview)prepareResponsive();
             if (preview && sceneMotion.busy()) return true;
@@ -6832,10 +6858,16 @@ public class Studio {
         }
 
         public boolean charTyped(char c, int mods) {
+            if(inlineInput!=null){inlineInput.field.charTyped(c,mods);return true;}
             return !preview && !cleanView && windows.character(c, mods) || super.charTyped(c, mods);
         }
 
         public boolean keyPressed(int key, int scan, int mods) {
+            if(inlineInput!=null){
+                if(key==256){inlineInput=null;return true;}
+                if(key==257||key==335){if(inlineInput.commit())inlineInput=null;return true;}
+                inlineInput.field.keyPressed(key,scan,mods);return true;
+            }
             if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.config.enabled && key == org.lwjgl.glfw.GLFW.GLFW_KEY_HOME) {
                 if (sliderDrag == null && !scrollScene.isDragging())
@@ -8007,6 +8039,7 @@ public class Studio {
                     delay = new StudioField(font, right, top + 158, rw, 18, Component.literal("대기 초"));
                     delay.setValue("" + e.delay);
                     addRenderableWidget(delay);
+                    if(clickMode&&"if_var".equals(e.kind))btn("조건 분기 설정 ▾",right,top+208,rw,()->{if(collect())minecraft.setScreen(new BranchPanel(this,e));});
                     if (k >= 4 && k <= 7 || k >= 9 && k <= 11) {
                         btn("대상 목록에서 선택", right, top + 208, rw, () -> {
                             if (!collect())
@@ -10159,55 +10192,8 @@ public class Studio {
         }
     }
 
-    static class Manager extends ScaledScreen {
-        final List<String> names;
-        int page;
-        EditBox name;
-
-        Manager(List<String> names) {
-            super(Component.literal("서버 GUI 관리"));
-            this.names = names;
-        }
-
-        protected void init() {
-            setupUi();
-            int x = width / 2 - 150;
-            for (int i = 0; i < Math.min(6, names.size() - page * 6); i++) {
-                String n = names.get(page * 6 + i);
-                int y = 35 + i * 23;
-                addRenderableWidget(studioButton(Component.literal(n), b -> ClientSync.edit(n), x, y, 170, 20));
-                addRenderableWidget(studioButton(Component.literal("열기"), b -> ClientSync.open(n), x + 175, y, 60, 20));
-                addRenderableWidget(studioButton(Component.literal("삭제"), b -> minecraft.setScreen(new StudioConfirm(ok -> {
-                    minecraft.setScreen(this);
-                    if (ok)
-                        ClientSync.delete(n);
-                }, Component.literal("GUI 삭제"), Component.literal(n + " 삭제? 미디어는 유지됩니다."))), x + 240, y, 60, 20));
-            }
-            addRenderableWidget(studioButton(Component.literal("<"), b -> {
-                page = Math.max(0, page - 1);
-                rebuildWidgets();
-            }, x, height - 52, 40, 20));
-            addRenderableWidget(studioButton(Component.literal(">"), b -> {
-                page = Math.min(Math.max(0, (names.size() - 1) / 6), page + 1);
-                rebuildWidgets();
-            }, x + 45, height - 52, 40, 20));
-            addRenderableWidget(studioButton(Component.literal("공유 ZIP 가져오기"), b ->
-                minecraft.setScreen(new TemplateGallery(this)), x + 90, height - 52, 210, 20));
-            name = new StudioField(font, x, height - 27, 200, 20, Component.literal("GUI 이름"));
-            name.setMaxLength(64);
-            addRenderableWidget(name);
-            addRenderableWidget(studioButton(Component.literal("생성 / 편집"), b -> {
-                try {
-                    ClientSync.edit(safe(name.getValue()));
-                } catch (Exception ignored) {}
-            }, x + 205, height - 27, 95, 20));
-        }
-
-        protected void renderUi(GuiGraphics g, int x, int y, float d) {
-            renderBackground(g);
-            g.drawCenteredString(font, title, width / 2, 12, 0xffffff);
-            renderControls(g, x, y, d);
-        }
+    static class Manager extends GuiManagerScreen {
+        Manager(List<String> names) { super(names); }
     }
 
     static class Trade extends Screen {

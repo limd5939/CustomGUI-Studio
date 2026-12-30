@@ -196,6 +196,11 @@ public final class ClientSync {
         Sync.NET.sendToServer(new Sync.Packet(13, n, 0, mode, id.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 
+    static void showManager(java.util.List<String> names){
+        var mc=Minecraft.getInstance();
+        if(mc.screen instanceof Studio.Manager m)m.replaceNames(names);else mc.setScreen(new Studio.Manager(names));
+    }
+
     static void receive(Sync.Packet p) {
         if (p.kind() == 31) {
             AddonClient.receive(p);
@@ -299,7 +304,7 @@ public final class ClientSync {
                 if (p.kind() == 5)
                     Minecraft.getInstance().setScreen(new Studio.Editor(p.name(), Studio.load(p.name()), false));
                 else if (p.kind() == 7)
-                    Minecraft.getInstance().setScreen(new Studio.Manager(java.util.List.of()));
+                    showManager(java.util.List.of());
                 return;
             }
             if (p.index() == 0) {
@@ -319,7 +324,7 @@ public final class ClientSync {
                     incoming.close();
                     incoming = null;
                     requested = null;
-                    Minecraft.getInstance().setScreen(new Studio.Manager(java.util.Arrays.asList(names.split("\n"))));
+                    showManager(java.util.Arrays.asList(names.split("\n")));
                     return;
                 }
                 java.nio.file.Path payload = incoming.path;

@@ -10,12 +10,12 @@ import net.minecraft.network.chat.Component;
 
 /** Imports a copy into the local editor; publishing still requires an explicit save. */
 final class TemplateGallery extends Studio.ScaledScreen {
-    private final Studio.Manager parent;
+    private final GuiManagerScreen parent;
     private List<String> files = List.of();
     private int page;
     private String status = "";
 
-    TemplateGallery(Studio.Manager parent) {
+    TemplateGallery(GuiManagerScreen parent) {
         super(Component.literal("공유 ZIP 가져오기"));
         this.parent = parent;
     }

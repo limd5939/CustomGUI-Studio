@@ -32,7 +32,7 @@ final class LayoutDiagnostics {
                 boolean inTemplate=l.elements.stream().filter(Objects::nonNull).filter(DynamicLayout::configured).anyMatch(v->DynamicLayout.template(l,v,v.dynamicTemplate).contains(a));
                 if(!inTemplate)issues.add(new Issue(label,"API 행 조건은 반복 카드 안에서만 동작"));
             }
-            if(a.inputControl!=null&&(!"button".equals(a.type)||!FormInput.valid(a.inputControl)||!FormInput.accepts(a.inputControl,defaults.get(a.inputControl.key))))issues.add(new Issue(label,"입력 요소 변수 / 초기값 연결 확인"));
+            if(a.inputControl!=null&&(!"button".equals(a.type)||!FormInput.valid(a.inputControl)||!FormInput.initialCompatible(a.inputControl,defaults.get(a.inputControl.key))))issues.add(new Issue(label,"입력 요소 변수 / 초기값 연결 확인"));
             if(("text".equals(a.type)||"button".equals(a.type))&&GuiVariables.references(a.value).stream().anyMatch(k->!defaults.containsKey(k)))issues.add(new Issue(label,"표시 변수 누락"));
             if(a.visibility!=null&&a.visibility.active()&&a.visibility.rules.stream().anyMatch(r->r!=null&&"var".equals(r.type)&&!defaults.containsKey(r.key)))issues.add(new Issue(label,"표시 조건 변수 누락"));
             if(a.clickEvents!=null&&!a.clickEvents.isEmpty()){

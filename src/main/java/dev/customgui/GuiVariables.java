@@ -19,6 +19,9 @@ final class GuiVariables {
         }
         return out;
     }
+    static Set<String> persistent(Collection<String> keys,Map<String,String> defaults){
+        var valid=sanitize(defaults);var out=new LinkedHashSet<String>();if(keys!=null)for(String k:keys)if(key(k)&&valid.containsKey(k)&&out.size()<MAX)out.add(k);return out;
+    }
     static String nextKey(Map<String,String> data){
         for(int i=1;i<=MAX;i++){String k="input_"+i;if(!data.containsKey(k))return k;}
         return "";
