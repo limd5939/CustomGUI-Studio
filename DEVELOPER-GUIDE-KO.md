@@ -200,3 +200,8 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 ### 0.9.9.6.1
 - 설정 저장부에서 java.util.Properties를 완전 수식하여 Studio.Properties와의 이름 충돌 방지.
 - GUI 모델/네트워크/애드온 변경 없음.
+
+### 0.9.9.7
+- GuiManagerModel / ManagerFolders: 경로 계층, 부모 필터, 경로 변경과 빈 폴더 삭제.
+- LayerAction: 컨텍스트 메뉴 항목을 기존 내부 액션 번호와 분리하고 새 액션을 연결.
+- StylePalette / PaletteStyles / PalettePanel: 검증된 로컬 색상 및 시각 속성 프리셋. 사용자 데이터 및 PNG 경로 비복사.

@@ -1,4 +1,4 @@
-Custom GUI Studio 0.9.9.6.1 — Manager Thumbnail / Design Clipboard - Compile Fix
+Custom GUI Studio 0.9.9.7 — Folder Workspace / Design Palette
 Forge 1.20.1 / Mohist / JDK 17.
 See START-HERE.txt, QUEST-AUTHORING-KO.txt and ADDON-MODULES-KO.txt.
 Run BUILD.bat to export the core mod JAR to OUTPUT.
@@ -21,4 +21,4 @@ Compile fix: see UPDATE-0.9.9.3.1-KO.txt.
 
 GUI variables, input controls and bounded conditional click sequences: see UPDATE-0.9.9.4-KO.txt.
 
-Manager thumbnails, duplication, design clipboard: see UPDATE-0.9.9.6.1-KO.txt.
+Nested GUI folders, context menu and design palettes: see UPDATE-0.9.9.7-KO.txt.

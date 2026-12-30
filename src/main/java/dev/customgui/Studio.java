@@ -2938,6 +2938,11 @@ public class Studio {
                 clipboard = G.toJson(group.isEmpty() ? List.of(selected) : new ArrayList<>(group));
         }
 
+        void openPalette(){
+            apply();if(selected==null){status="요소를 먼저 선택하세요";return;}
+            minecraft.setScreen(new PalettePanel(this));
+        }
+
         void copyDesign(){
             apply();if(selected==null){status="요소를 선택하세요";return;}
             designClipboard=G.fromJson(G.toJson(selected),Element.class);status="디자인 복사 완료";
@@ -4190,7 +4195,7 @@ public class Studio {
         int layerMenuX, layerMenuY;
         Element layerMenuTarget;
 
-        String[] layerMenuLabels() {
+        String[] legacyLayerMenuLabels() {
             Element a = layerMenuTarget;
             if (a != null && folderRow(a)) {
                 var labels = new ArrayList<>(List.of("스크롤 관리 / 편집", "표면 디자인", "영역 속성", "그룹 이름 변경", "그룹 접기 / 펼치기", "그룹 잠금 / 해제",
@@ -4213,13 +4218,66 @@ public class Studio {
             return labels.toArray(String[]::new);
         }
 
+        static final int LAYER_MENU_W=174;
+        record LayerAction(String label,String glyph,Runnable run) {}
+        List<LayerAction> layerActions=List.of();
+        String[] layerMenuLabels(){return layerActions.stream().map(LayerAction::label).toArray(String[]::new);}
+        String layerActionIcon(String label){
+            if(label.contains("삭제"))return "delete";
+            if(label.contains("디자인"))return "surface";
+            if(label.contains("스크롤"))return "scroll";
+            if(label.contains("데이터"))return "link";
+            if(label.contains("복제"))return "duplicate";
+            if(label.contains("잠금"))return "lock";
+            if(label.contains("숨김"))return "eye";
+            if(label.contains("그룹"))return "folder";
+            if(label.contains("이름"))return "text";
+            if(label.contains("이동"))return "layers";
+            return "settings";
+        }
+        void contextNew(List<LayerAction> list,Element a,String name,String glyph,Runnable action){
+            list.add(new LayerAction(name,glyph,()->{
+                layerMenuTarget=null;
+                if(!l.elements.contains(a))return;
+                if(!group.contains(a))select(a);else refreshSelection(a);
+                action.run();
+            }));
+        }
+        List<LayerAction> contextEntries(Element a){
+            var rows=new ArrayList<LayerAction>();
+            String[] labels=legacyLayerMenuLabels();
+            for(int i=0;i<labels.length;i++){
+                int idx=i;String label=labels[i];
+                rows.add(new LayerAction(label,layerActionIcon(label),()->legacyLayerContextAction(idx)));
+                if(!folderRow(a)&&"속성 편집".equals(label)){
+                    contextNew(rows,a,"디자인 복사","duplicate",this::copyDesign);
+                    if(!a.locked&&designClipboard!=null&&DesignClipboard.compatible(designClipboard,a))
+                        contextNew(rows,a,"디자인 붙여넣기","paste",this::pasteDesign);
+                    if(!a.locked&&PaletteStyles.supports(a,0))
+                        contextNew(rows,a,"색상 / 디자인 프리셋","surface",this::openPalette);
+                    if(!a.locked&&tradeRoot==null&&ElementMotion.supports(a.type))
+                        contextNew(rows,a,"요소 연출","motion",this::openMotion);
+                    if(!a.locked&&tradeRoot==null)
+                        contextNew(rows,a,"표시 조건","settings",this::openVisibility);
+                    if(!a.locked&&tradeRoot==null&&ClickSequences.supports(a))
+                        contextNew(rows,a,"클릭 이벤트","timeline",this::openClickEvents);
+                }
+            }
+            return List.copyOf(rows);
+        }
+        void layerContextAction(int i){
+            if(i>=0&&i<layerActions.size())layerActions.get(i).run().run();
+            else layerMenuTarget=null;
+        }
+
         void layerContext(Element a, double x, double y) {
             apply();
             if (!folderRow(a) && !group.contains(a))
                 select(a);
             layerMenuTarget = a;
+            layerActions=contextEntries(a);
             layerMenuOffset = 0;
-            layerMenuX = Math.max(0, Math.min(width - 142, (int) x));
+            layerMenuX = Math.max(0, Math.min(width - LAYER_MENU_W, (int) x));
             layerMenuY = Math.max(18, Math.min(height - layerMenuRows() * 19 - 4, (int) y));
         }
 
@@ -4229,7 +4287,7 @@ public class Studio {
             return Math.min(layerMenuLabels().length, Math.max(1, (height - 24) / 19));
         }
 
-        void layerContextAction(int i) {
+        void legacyLayerContextAction(int i) {
             Element a = layerMenuTarget;
             layerMenuTarget = null;
             if (a == null)
@@ -4360,12 +4418,13 @@ public class Studio {
                 String[] labels = layerMenuLabels();
                 int rows = Math.min(labels.length, Math.max(1, (height - 24) / 19));
                 layerMenuOffset = Math.min(layerMenuOffset, labels.length - rows);
-                EditorTheme.popup(g, layerMenuX, layerMenuY, 142, 4 + rows * 19, prefs.shadows);
+                EditorTheme.popup(g, layerMenuX, layerMenuY, LAYER_MENU_W, 4 + rows * 19, prefs.shadows);
                 for (int i = 0; i < rows; i++) {
                     int y = layerMenuY + 2 + i * 19;
-                    if (mx >= layerMenuX && mx < layerMenuX + 142 && my >= y && my < y + 19)
-                        EditorTheme.rounded(g, layerMenuX + 2, y, 138, 19, 4, EditorTheme.SELECTED);
-                    g.drawString(font, labels[i + layerMenuOffset], layerMenuX + 8, y + 5, 0xffe4e8ef, false);
+                    if (mx >= layerMenuX && mx < layerMenuX + LAYER_MENU_W && my >= y && my < y + 19)
+                        EditorTheme.rounded(g, layerMenuX + 2, y, LAYER_MENU_W-4, 19, 4, EditorTheme.SELECTED);
+                    icon(g,layerActions.get(i+layerMenuOffset).glyph(),layerMenuX+6,y+3,13);
+                    g.drawString(font, font.plainSubstrByWidth(labels[i + layerMenuOffset],LAYER_MENU_W-30), layerMenuX + 24, y + 5, 0xffe4e8ef, false);
                 }
             } finally {
                 g.pose().popPose();
@@ -4847,7 +4906,7 @@ public class Studio {
                     "slot", "", this::chooseSample)) : List.of(new MenuEntry("상점 공용 거래창 편집", "slot", "", () -> editTemplate(null,
                     - 1)), entry("이전 페이지", "prev", "", "<"), entry("다음 페이지", "next", "", ">"), entry("페이지 추가", "element_add", "", "+ 페이지"),
                     entry("페이지 삭제", "delete", "", "페이지 삭제"), entry("페이지 복제", "duplicate", "", "페이지 복제"));
-                case 5 -> List.of(new MenuEntry("표면 디자인 관리", "surface", "", () -> {
+                case 5 -> List.of(new MenuEntry("색상 팔레트 / 디자인 프리셋","surface","",this::openPalette),new MenuEntry("표면 디자인 관리", "surface", "", () -> {
                     apply();
                     minecraft.setScreen(new DesignWorkspace(this, false));
                 }), new MenuEntry("툴팁 디자인 관리", "tooltip", "", () -> {
@@ -4911,7 +4970,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.6.1", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.7", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -6357,7 +6416,7 @@ public class Studio {
             windows.blur();
             if (layerMenuTarget != null) {
                 int i = (int) Math.floor((y - layerMenuY - 2) / 19);
-                if (b == 0 && x >= layerMenuX && x < layerMenuX + 142 && i >= 0 && i < layerMenuRows())
+                if (b == 0 && x >= layerMenuX && x < layerMenuX + LAYER_MENU_W && i >= 0 && i < layerMenuRows())
                     layerContextAction(i + layerMenuOffset);
                 else
                     layerMenuTarget = null;
@@ -6468,13 +6527,9 @@ public class Studio {
                 double rx = local[0] - a.x, ry = local[1] - a.y;
                 if (rx >= 0 && ry >= 0 && rx < a.w && ry < a.h) {
                     if (b == 1) {
-                        if (ScrollScene.isScroll(a)) {
-                            layerContext(a, x, y);
-                            return true;
-                        }
-                        apply();
-                        select(a);
-                        minecraft.setScreen(new Properties(this, a));
+                        if(hasShiftDown()&&!ScrollScene.isScroll(a)){
+                            apply();select(a);minecraft.setScreen(new Properties(this,a));
+                        }else layerContext(a,x,y);
                         return true;
                     }
                     if (a.locked)

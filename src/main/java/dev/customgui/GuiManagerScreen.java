@@ -11,6 +11,7 @@ class GuiManagerScreen extends ScaledScreen {
     List<String> names,shown=List.of();
     final Map<String,String> tags=new HashMap<>();
     final Set<String> stars=new HashSet<>();
+    final Set<String> folders=new LinkedHashSet<>();
     final Path prefsFile;
     String query="",filter=GuiManagerModel.ALL,selected="",status="";
     boolean grid=true,descending=false;
@@ -27,7 +28,8 @@ class GuiManagerScreen extends ScaledScreen {
             var p=ClientScope.read(prefsFile);
             grid=!"list".equals(p.getProperty("view"));descending="true".equals(p.getProperty("descending"));
             for(String n:p.stringPropertyNames()){
-                if(n.startsWith("tag.")&&GuiManagerModel.validName(n.substring(4))&&!GuiManagerModel.category(p.getProperty(n)).isEmpty())tags.put(n.substring(4),GuiManagerModel.category(p.getProperty(n)));
+                if(n.startsWith("tag.")&&GuiManagerModel.validName(n.substring(4))&&!GuiManagerModel.migrate(p.getProperty(n)).isEmpty())tags.put(n.substring(4),GuiManagerModel.migrate(p.getProperty(n)));
+                if(n.startsWith("folder.")&&folders.size()<GuiManagerModel.MAX_FOLDERS&&!GuiManagerModel.category(n.substring(7)).isEmpty()&&"true".equals(p.getProperty(n)))folders.add(GuiManagerModel.category(n.substring(7)));
                 if(n.startsWith("star.")&&GuiManagerModel.validName(n.substring(5))&&"true".equals(p.getProperty(n)))stars.add(n.substring(5));
             }
         }
@@ -36,7 +38,7 @@ class GuiManagerScreen extends ScaledScreen {
     void savePrefs(){
         if(prefsFile==null)return;
         var p=new java.util.Properties();p.setProperty("view",grid?"grid":"list");p.setProperty("descending",Boolean.toString(descending));
-        tags.forEach((n,t)->p.setProperty("tag."+n,t));stars.forEach(n->p.setProperty("star."+n,"true"));
+        tags.forEach((n,t)->p.setProperty("tag."+n,t));stars.forEach(n->p.setProperty("star."+n,"true"));folders.forEach(n->p.setProperty("folder."+n,"true"));
         if(!ClientScope.write(prefsFile,p))status="분류 저장 실패";
     }
     void replaceNames(List<String> list){
@@ -47,8 +49,9 @@ class GuiManagerScreen extends ScaledScreen {
     }
     List<String> filters(){
         var f=new ArrayList<>(List.of(GuiManagerModel.ALL,GuiManagerModel.FAVORITES,GuiManagerModel.UNGROUPED));
-        f.addAll(GuiManagerModel.categories(names,tags));return f;
+        f.addAll(folderPaths());return f;
     }
+    List<String> folderPaths(){return GuiManagerModel.folders(names,tags,folders);}
     void refresh(){shown=GuiManagerModel.filter(names,tags,stars,query,filter,descending);page=Math.max(0,Math.min(page,GuiManagerModel.pages(shown.size(),per())-1));picked.retainAll(shown);if(!picked.contains(selected))selected=picked.stream().findFirst().orElse("");}
     int left(){return 12;}int right(){return width-12;}int top(){return 78;}int bottom(){return height-84;}
     int cols(){return grid?Math.max(1,(right()-left())/132):1;}
@@ -65,12 +68,13 @@ class GuiManagerScreen extends ScaledScreen {
         search.setMaxLength(80);search.setValue(query);search.setResponder(v->{query=v;page=0;refresh();});addRenderableWidget(search);
         btn("새로고침",right()-144,25,72,()->{duplicatePending=false;status="서버 목록 요청 중";ClientSync.manage();});
         btn("닫기",right()-68,25,68,this::onClose);
-        int fw=Math.max(84,w-216);
+        int fw=Math.max(84,w-180);
         btn("분류: "+font.plainSubstrByWidth(filter,fw-44)+" ▾",x,50,fw,()->{
-            var f=filters();openChoices(f,f.indexOf(filter),x,50,fw,20,i->{filter=f.get(i);page=0;refresh();rebuildWidgets();});
+            var f=filters();var labels=f.stream().map(n->List.of(GuiManagerModel.ALL,GuiManagerModel.FAVORITES,GuiManagerModel.UNGROUPED).contains(n)?n:GuiManagerModel.folderLabel(n)).toList();openChoices(labels,f.indexOf(filter),x,50,fw,20,i->{filter=f.get(i);page=0;refresh();rebuildWidgets();});
         });
-        btn(descending?"이름 Z-A":"이름 A-Z",x+fw+4,50,72,()->{descending=!descending;page=0;refresh();savePrefs();rebuildWidgets();});
-        btn(grid?"격자 ▦":"목록 ≡",x+fw+80,50,w-fw-80,()->{grid=!grid;page=0;refresh();savePrefs();rebuildWidgets();});
+        btn(descending?"이름 Z-A":"이름 A-Z",x+fw+4,50,60,()->{descending=!descending;page=0;refresh();savePrefs();rebuildWidgets();});
+        btn(grid?"격자":"목록",x+fw+68,50,48,()->{grid=!grid;page=0;refresh();savePrefs();rebuildWidgets();});
+        btn("폴더 관리",x+fw+120,50,w-fw-120,()->minecraft.setScreen(new ManagerFolders(this)));
         int y=height-78;
         btn("‹",x,y,32,()->{page=Math.max(0,page-1);});
         btn("›",x+36,y,32,()->{page=Math.min(GuiManagerModel.pages(shown.size(),per())-1,page+1);});
@@ -165,8 +169,8 @@ class GuiManagerScreen extends ScaledScreen {
         int pw(){return Math.min(360,width-16);}int px(){return (width-pw())/2;}int py(){return (height-142)/2;}
         @Override protected void init(){
             setupUi();int x=px()+10,y=py(),w=pw()-20;
-            input=new StudioField(font,x,y+47,w,20,Component.literal("이름"));input.setMaxLength(tag?32:64);input.setValue(tag&&targets.size()==1?owner.tags.getOrDefault(target,""):"");addRenderableWidget(input);
-            if(tag)addRenderableWidget(new StudioButton("기존 분류 선택 ▾",x,y+72,w,20,()->{var f=GuiManagerModel.categories(owner.names,owner.tags);openChoices(f,f.indexOf(input.getValue()),x,y+72,w,20,i->input.setValue(f.get(i)));}));
+            input=new StudioField(font,x,y+47,w,20,Component.literal("이름"));input.setMaxLength(tag?GuiManagerModel.MAX_PATH:64);input.setValue(tag&&targets.size()==1?owner.tags.getOrDefault(target,""):"");addRenderableWidget(input);
+            if(tag)addRenderableWidget(new StudioButton("기존 분류 선택 ▾",x,y+72,w,20,()->{var f=owner.folderPaths();openChoices(f.stream().map(GuiManagerModel::folderLabel).toList(),f.indexOf(input.getValue()),x,y+72,w,20,i->input.setValue(f.get(i)));}));
             addRenderableWidget(new StudioButton("취소",x,y+114,(w-4)/2,20,this::onClose));
             addRenderableWidget(new StudioButton("적용",x+(w+4)/2,y+114,(w-4)/2,20,this::apply));
         }
@@ -179,7 +183,7 @@ class GuiManagerScreen extends ScaledScreen {
         @Override protected void renderUi(GuiGraphics g,int mx,int my,float d){
             renderBackground(g);int x=px()+10,y=py(),w=pw()-20;panel(g,px(),y,pw(),142);
             g.drawString(font,tag?"분류 설정":"새 GUI",x,y+10,EditorTheme.TEXT,false);
-            g.drawString(font,font.plainSubstrByWidth(tag?(targets.size()+"개 선택 · 빈 값은 미분류"):"GUI의 고유 이름",w),x,y+30,EditorTheme.MUTED,false);
+            g.drawString(font,font.plainSubstrByWidth(tag?(targets.size()+"개 · 예: 상점/광물 · 빈 값은 미분류"):"GUI의 고유 이름",w),x,y+30,EditorTheme.MUTED,false);
             g.drawString(font,font.plainSubstrByWidth(status,w),x,y+100,0xffffbb88,false);renderControls(g,mx,my,d);
         }
         @Override public void onClose(){minecraft.setScreen(owner);}
