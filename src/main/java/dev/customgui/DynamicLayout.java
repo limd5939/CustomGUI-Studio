@@ -53,7 +53,7 @@ final class DynamicLayout {
         if (list.isEmpty() || list.size() > 12)
             return false;
         for (Element e : list) {
-            if (!List.of("button", "slot", "text", "image").contains(e.type))
+            if (e.inputControl!=null||!List.of("button", "slot", "text", "image").contains(e.type))
                 return false;
             if ("image".equals(e.type) && !e.value.toLowerCase(Locale.ROOT).endsWith(".png"))
                 return false;
@@ -81,6 +81,7 @@ final class DynamicLayout {
 
     static void safe(Element a) {
         a.dynamicGenerated = true;
+        a.inputControl=null;
         a.command = "";
         a.events = new ArrayList<>();
         a.clickEvents = new ArrayList<>();

@@ -1,4 +1,4 @@
-Custom GUI Studio 0.9.9.3.1 — Compile Fix
+Custom GUI Studio 0.9.9.4 — Variables / Branching / Input
 Forge 1.20.1 / Mohist / JDK 17.
 See START-HERE.txt, QUEST-AUTHORING-KO.txt and ADDON-MODULES-KO.txt.
 Run BUILD.bat to export the core mod JAR to OUTPUT.
@@ -18,3 +18,5 @@ Shop display aliases, detail formats, and ZIP review: see UPDATE-0.9.9.2-KO.txt.
 Advanced visibility rules, click events and diagnostics: see UPDATE-0.9.9.3-KO.txt.
 
 Compile fix: see UPDATE-0.9.9.3.1-KO.txt.
+
+GUI variables, input controls and bounded conditional click sequences: see UPDATE-0.9.9.4-KO.txt.

@@ -21,9 +21,9 @@ final class VisibilityPanel extends ScaledScreen {
             var names=draft.rules.stream().map(a->VisibilityRules.LABELS.get(Math.max(0,VisibilityRules.TYPES.indexOf(a.type)))).toList();
             btn("조건 "+(selected+1)+"/"+draft.rules.size()+" · "+names.get(selected)+" ▾",x,y+75,w,()->{collect();openChoices(names,selected,x,y+75,w,20,i->{selected=i;rebuildWidgets();});});
             int t=Math.max(0,VisibilityRules.TYPES.indexOf(r.type)),o=Math.max(0,VisibilityRules.OPS.indexOf(r.op));
-            btn(VisibilityRules.LABELS.get(t)+" ▾",x,y+99,h,()->{collect();openChoices(VisibilityRules.LABELS,t,x,y+99,h,20,i->{r.type=VisibilityRules.TYPES.get(i);r.op="eq";r.value=i==4?"50":i==5?"minecraft:diamond":i==6?"": "true";r.key="";rebuildWidgets();});});
+            btn(VisibilityRules.LABELS.get(t)+" ▾",x,y+99,h,()->{collect();openChoices(VisibilityRules.LABELS,t,x,y+99,h,20,i->{r.type=VisibilityRules.TYPES.get(i);r.op="eq";r.value=i==4?"50":i==5?"minecraft:diamond":i>=6?"": "true";r.key="";rebuildWidgets();});});
             btn(VisibilityRules.OP_LABELS.get(o)+" ▾",x+h+4,y+99,h,()->{collect();openChoices(VisibilityRules.OP_LABELS,o,x+h+4,y+99,h,20,i->{r.op=VisibilityRules.OPS.get(i);rebuildWidgets();});});
-            key=new StudioField(font,x,y+135,h,18,Component.literal("API 필드"));key.setMaxLength(32);key.setValue(r.key==null?"":r.key);key.setEditable("api".equals(r.type));addRenderableWidget(key);
+            key=new StudioField(font,x,y+135,h,18,Component.literal("API 필드"));key.setMaxLength(32);key.setValue(r.key==null?"":r.key);key.setEditable("api".equals(r.type)||"var".equals(r.type));addRenderableWidget(key);
             value=new StudioField(font,x+h+4,y+135,h,18,Component.literal("비교 값"));value.setMaxLength(128);value.setValue(r.value==null?"":r.value);addRenderableWidget(value);
             if(t<4)btn("true / false 전환",x,y+160,w,()->{collect();r.value="true".equals(r.value)?"false":"true";rebuildWidgets();});
         }
@@ -34,10 +34,10 @@ final class VisibilityPanel extends ScaledScreen {
         renderBackground(g);int x=px()+10,y=py(),w=pw()-20;panel(g,px(),y,pw(),254);
         g.drawString(font,"고급 표시 조건 · "+draft.rules.size()+"/8",x,y+9,EditorTheme.TEXT,false);
         if(!draft.rules.isEmpty()){
-            g.drawString(font,"API 필드 (예: status)",x,y+124,0xffaab8c8,false);
+            g.drawString(font,"API 필드 / GUI 변수",x,y+124,0xffaab8c8,false);
             g.drawString(font,"비교 값",x+(w-4)/2+4,y+124,0xffaab8c8,false);
         }
-        g.drawString(font,font.plainSubstrByWidth("API 조건은 반복 카드의 행 데이터만 사용합니다.",w),x,y+186,0xffaab8c8,false);
+        g.drawString(font,font.plainSubstrByWidth("API: 반복 카드 · GUI 변수: 현재 열린 GUI",w),x,y+186,0xffaab8c8,false);
         g.drawString(font,font.plainSubstrByWidth(status.isEmpty()?"조건 불충족: 숨김 / 클릭 차단 · 권한 부여 아님":status,w),x,y+205,0xffb8c5d4,false);
         renderControls(g,mx,my,d);
     }

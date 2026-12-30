@@ -9,6 +9,10 @@ final class ClickEventRules {
     static boolean valid(String kind,String v,int delay,int pages){
         if(kind==null||v==null||delay<0||delay>3600||v.length()>512||v.contains("\n")||v.contains("\r"))return false;
         return switch(kind){
+            case "set_var" -> GuiVariables.assignment(v)!=null;
+            case "add_var" -> GuiVariables.assignment(v)!=null&&VisibilityRules.number(GuiVariables.assignment(v).value())!=null;
+            case "if_var" -> GuiVariables.branch(v)!=null;
+            case "skip" -> GuiVariables.skip(v)>0;
             case "close" -> true;
             case "page" -> {try{int n=Integer.parseInt(v);yield n>=1&&n<=pages;}catch(NumberFormatException ex){yield false;}}
             case "open" -> v.matches("[\\p{L}\\p{N}_-]{1,64}");

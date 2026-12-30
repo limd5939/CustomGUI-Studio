@@ -206,6 +206,7 @@ public class Studio {
         ArrayList<EventStep> events = new ArrayList<>();
         ArrayList<EventStep> clickEvents = new ArrayList<>();
         VisibilityRules.Settings visibility;
+        FormInput.Spec inputControl;
         transient boolean conditionHidden;
         transient Map<String,String> conditionRow;
         transient boolean runtimeHidden = false, runtimeDisabled = false, dynamicTemplateHidden = false, dynamicGenerated = false;
@@ -284,6 +285,7 @@ public class Studio {
     // Persisted layout model; transient runtime state is not stored in JSON.
     static class Layout {
         String apiDefaultSource = "";
+        Map<String,String> variableDefaults = new LinkedHashMap<>();
         ArrayList<ShopCatalog.Product> shopProducts = new ArrayList<>();
         ArrayList<QuestCatalog.Quest> quests = new ArrayList<>();
         transient Map<String, BindingData.Sample> bindingSamples = new LinkedHashMap<>();
@@ -517,6 +519,7 @@ public class Studio {
         Map<String, byte[]> assets = review.assets;
         Set<String> needed = review.needed;
         l.shopProducts = new ArrayList<>(ShopCatalog.sanitize(l.shopProducts));
+        l.variableDefaults = GuiVariables.sanitize(l.variableDefaults);
         l.quests = new ArrayList<>(QuestCatalog.sanitize(l.quests));
         if (l.verticalGuides == null) l.verticalGuides = new ArrayList<>();
         if (l.horizontalGuides == null) l.horizontalGuides = new ArrayList<>();
@@ -1222,6 +1225,12 @@ public class Studio {
             }, {
                 "컨트롤", "음소거 버튼", "mute_toggle"
             }, {
+                "사용자 입력", "텍스트 입력", "input_text"
+            }, {
+                "사용자 입력", "체크박스", "input_check"
+            }, {
+                "사용자 입력", "선택 목록", "input_select"
+            }, {
                 "기본 아이템", "아이템 표시", "slot"
             }, {
                 "플레이어", "내 인벤토리", "inventory"
@@ -1259,7 +1268,7 @@ public class Studio {
                     continue;
                 if (a[2].equals("shop_slot") && (!owner.shopEnabled() || owner.tradeRoot != null))
                     continue;
-                if (owner.tradeRoot != null && (a[2].equals("scroll") || PlayerElements.is(a[2])))
+                if (owner.tradeRoot != null && (a[2].equals("scroll") || a[2].startsWith("input_") || PlayerElements.is(a[2])))
                     continue;
                 if (!a[1].toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)) && !a[0].contains(query))
                     continue;
@@ -1302,7 +1311,8 @@ public class Studio {
                     g.drawString(font, (closed.contains(a[0]) ? "▸ " : "▾ ") + a[1], left() + 6, yy + 6, 0xffe4e8ef, false);
                 else {
                     String ic = switch (a[2]) {
-                        case "text" -> "text";
+                        case "text", "input_text" -> "text";
+                        case "input_check", "input_select" -> "button";
                         case "slot", "shop_slot", "inventory" -> "slot";
                         case "quest_slot" -> "quest";
                         case "png", "gif", "mp4" -> "image";
@@ -1339,6 +1349,7 @@ public class Studio {
         }
 
         void add(String type) {
+            if(type.startsWith("input_") && (owner.tradeRoot!=null||owner.l.elements.size()>=500||GuiVariables.sanitize(owner.l.variableDefaults).size()>=GuiVariables.MAX)){owner.status="GUI 변수 한도 확인";minecraft.setScreen(owner);return;}
             if (type.equals("quest_slot")) {
                 AddonTools.addQuestSlot(owner);
                 return;
@@ -1363,7 +1374,14 @@ public class Studio {
             owner.checkpoint();
             Element e = new Element();
             e.page = owner.currentPage;
-            if (List.of("volume", "seek", "progress").contains(type)) {
+            if(type.startsWith("input_")) {
+                e.type="button"; e.inputControl=new FormInput.Spec(); e.inputControl.type=type.substring(6);
+                var defaults=GuiVariables.sanitize(owner.l.variableDefaults);
+                e.inputControl.key=GuiVariables.nextKey(defaults);
+                defaults.put(e.inputControl.key,switch(e.inputControl.type){case "check"->"false";case "select"->"항목 1";default->"";});
+                owner.l.variableDefaults=defaults;
+                e.value=FormInput.LABELS.get(FormInput.TYPES.indexOf(e.inputControl.type)); e.layerName=e.value; e.w=140;e.h=24;SurfaceStyle.newElement(e);
+            } else if (List.of("volume", "seek", "progress").contains(type)) {
                 e.type = "slider";
                 e.sliderType = type;
                 e.layerName = "슬라이더";
@@ -2306,10 +2324,13 @@ public class Studio {
         }
 
         String boundValue(Element a) {
-            if (preview)
-                return null;
-            var sample = canvasBindings.get(a);
-            return sample == null || !BindingData.hasToken(a.value) ? null : BindingData.bind(a.value, sample.row(), sample.index() + 1);
+            if(a.dynamicGenerated)return null;
+            var sample = preview?null:canvasBindings.get(a);
+            if(sample!=null&&BindingData.hasToken(a.value))return BindingData.bind(a.value,sample.row(),sample.index()+1);
+            if(!"text".equals(a.type)&&!"button".equals(a.type))return null;
+            var values=preview?variables.values():GuiVariables.sanitize(l.variableDefaults);
+            if(a.inputControl!=null)return FormInput.label(a.inputControl,a.value,values.get(a.inputControl.key));
+            return GuiVariables.references(a.value).isEmpty()?null:GuiVariables.expand(a.value,values);
         }
 
         Element bindingTargetFor(Element a) {
@@ -2492,6 +2513,11 @@ public class Studio {
         void openVisibility() {
             if(tradeRoot!=null||selected==null||selected.locked||!l.elements.contains(selected)){status="편집할 요소를 선택하세요";return;}
             apply();minecraft.setScreen(new VisibilityPanel(this,selected));
+        }
+        void openVariables(){if(tradeRoot!=null)return;apply();minecraft.setScreen(new VariablePanel(this));}
+        void openInputSettings(){
+            if(tradeRoot!=null||selected==null||selected.locked||selected.inputControl==null){status="입력 요소를 선택하세요";return;}
+            apply();minecraft.setScreen(new FormInputPanel(this,selected));
         }
         void openClickEvents() {
             if(tradeRoot!=null||selected==null||selected.locked||!ClickSequences.supports(selected)){status="버튼 / 텍스트 / 이미지 / 일반 슬롯을 선택하세요";return;}
@@ -2955,6 +2981,7 @@ public class Studio {
                         l.pages = a.pages;
                         l.apiDefaultSource = Objects.toString(a.apiDefaultSource, "");
                         l.shopProducts = new ArrayList<>(ShopCatalog.sanitize(a.shopProducts));
+            l.variableDefaults = GuiVariables.sanitize(a.variableDefaults);
                         l.quests = new ArrayList<>(QuestCatalog.sanitize(a.quests));
                         l.economy = a.economy;
                         l.confirmExit = a.confirmExit;
@@ -2986,6 +3013,7 @@ public class Studio {
 
         final String name;
         final Layout l;
+        final GuiVariables.Bank variables;
         final boolean preview;
         final RuntimeCanvas runtimeView;
         final ResponsiveRuntime responsiveRuntime=new ResponsiveRuntime();
@@ -3010,6 +3038,7 @@ public class Studio {
             super(Component.literal(n));
             name = n;
             this.l = l;
+            variables=new GuiVariables.Bank(l.variableDefaults);
             preview = p;
             sceneMotion = new SceneMotion.Player(l.sceneMotion);
             runtimeView = new RuntimeCanvas(l.runtimeCanvas);
@@ -3780,6 +3809,7 @@ public class Studio {
             l.pages = a.pages;
             l.apiDefaultSource = Objects.toString(a.apiDefaultSource, "");
             l.shopProducts = new ArrayList<>(ShopCatalog.sanitize(a.shopProducts));
+            l.variableDefaults = GuiVariables.sanitize(a.variableDefaults);
             l.quests = new ArrayList<>(QuestCatalog.sanitize(a.quests));
             l.economy = a.economy;
             l.confirmExit = a.confirmExit;
@@ -4738,6 +4768,7 @@ public class Studio {
                     minecraft.setScreen(new Layers(this));
                 }), entry("임시 복구", "recover", "", "임시 복구"));
                 case 2 -> List.of(new MenuEntry("요소 추가 / 검색", "element_add", "", () -> minecraft.setScreen(new ElementMenu(this))),
+                    new MenuEntry("GUI 변수 관리", "settings", "", this::openVariables), new MenuEntry("입력 요소 설정", "text", "", this::openInputSettings),
                     new MenuEntry("스크롤 컨테이너", "scroll", "", this::addScroll), new MenuEntry("스크롤 관리 / 편집", "scroll",
                     "", this::openScrollTools), new MenuEntry("동적 리스트 / API", "link", "", () -> {
                     Element v = scrollTargetFor(selected);
@@ -4843,7 +4874,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.3.1", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.4", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5895,7 +5926,7 @@ public class Studio {
             g.pose().scale((float) scale(), (float) scale(), 1);
             if (!preview && !cleanView && prefs.artboard)
                 EditorTheme.artboard(g, cw(), ch());
-            if (preview) VisibilityRuntime.refresh(l);
+            if (preview) VisibilityRuntime.refresh(l,variables.values());
             var frameElements = l.elements.stream().filter(this::visible).toList();
             if (preview) {
                 MotionRuntime.transform(g, sceneMotion.frame(motionTime()), cw()/2.0, ch()/2.0);
@@ -6118,6 +6149,7 @@ public class Studio {
                 return false;
             if (a.runtimeDisabled)
                 return true;
+            if(a.inputControl!=null&&!a.dynamicGenerated){FormInputRuntime.click(this,a);return true;}
             boolean timelineFired=motionRuntime.timeline.click(a,motionTime());
             if(ClickSequences.configured(a)){ClickSequences.click(this,a);return true;}
             if (PlayerElements.is(a)) {
@@ -6185,7 +6217,7 @@ public class Studio {
         }
 
         boolean previewClick(double x, double y) {
-            VisibilityRuntime.refresh(l);
+            VisibilityRuntime.refresh(l,variables.values());
             prepareResponsive();
             double lx = (x - bx()) / scale(), ly = (y - by()) / scale();
             var blocks = scrollScene.blocks(l, currentPage);
@@ -6482,7 +6514,7 @@ public class Studio {
         }
 
         public boolean scrollUi(double x, double y, double delta) {
-            if(preview) VisibilityRuntime.refresh(l);
+            if(preview) VisibilityRuntime.refresh(l,variables.values());
             if(preview)prepareResponsive();
             if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.config.enabled) {
@@ -6545,7 +6577,7 @@ public class Studio {
         }
 
         public boolean dragUi(double x, double y, int b, double dx, double dy) {
-            if(preview){VisibilityRuntime.refresh(l);prepareResponsive();}
+            if(preview){VisibilityRuntime.refresh(l,variables.values());prepareResponsive();}
             if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.drag(b, dx, dy, baseScale()))
                 return true;
@@ -7853,9 +7885,9 @@ public class Studio {
         EditBox value, delay;
         String status = "";
         static final List<String> kinds = List.of("player", "close", "open", "page", "show", "hide", "enable", "disable",
-            "sound", "play", "pause", "stop", "chat", "title");
+            "sound", "play", "pause", "stop", "chat", "title","set_var","add_var","if_var","skip");
         static final List<String> labels = List.of("플레이어 명령어", "GUI 닫기", "GUI 열기", "페이지 이동", "요소 표시", "요소 숨기기", "버튼 활성화",
-            "버튼 비활성화", "사운드", "영상 재생", "영상 일시정지", "영상 정지", "채팅", "타이틀");
+            "버튼 비활성화", "사운드", "영상 재생", "영상 일시정지", "영상 정지", "채팅", "타이틀","변수 설정","변수 더하기","조건 분기","단계 건너뛰기");
 
         EventEditor(Properties p) {
             this(p,p.owner,p.draft,false);
@@ -7896,11 +7928,11 @@ public class Studio {
             "플레이어 권한으로 명령어를 실행합니다.", "현재 GUI를 닫습니다. 입력할 내용이 없습니다.", "저장된 GUI 이름을 입력합니다.", "이동할 페이지 번호를 입력합니다 (1부터).",
                 "표시할 요소의 레이어 이름 또는 ID를 입력합니다.", "숨길 요소의 레이어 이름 또는 ID를 입력합니다.", "활성화할 버튼의 레이어 이름 또는 ID를 입력합니다.", "비활성화할 버튼의 레이어 이름 또는 ID를 입력합니다.",
                 "마인크래프트 사운드 ID를 입력합니다.", "재생할 MP4 요소의 이름 또는 ID를 입력합니다.", "일시정지할 MP4 요소의 이름 또는 ID를 입력합니다.", "정지할 MP4 요소의 이름 또는 ID를 입력합니다.",
-                "플레이어에게 채팅 메시지를 표시합니다.", "화면 중앙에 타이틀을 표시합니다."
+                "플레이어에게 채팅 메시지를 표시합니다.", "화면 중앙에 타이틀을 표시합니다.", "변수=값 (기존 변수만 변경)", "변수=숫자 (기존 숫자에 더하기)", "변수|eq/ne/ge/le|비교값|실패시 건너뛸 단계 수", "다음 N개 단계 건너뛰기 (1~31)"
         };
         static final String[] examples = {
             "spawn", "", "tutorial_complete", "2", "완료이미지", "영상1", "다음버튼", "다음버튼", "minecraft:entity.player.levelup", "영상2", "영상2", "영상2",
-                "시청을 완료했습니다!", "튜토리얼 완료!"
+                "시청을 완료했습니다!", "튜토리얼 완료!","count=1","count=1","ready|eq|true|1","1"
         };
 
         int rows() {
@@ -7957,7 +7989,7 @@ public class Studio {
                 });
                 if (picking) {
                     int cw = (rw - 4) / 2;
-                    for (int i = 0; i < kinds.size(); i++) {
+                    for (int i = 0; i < (clickMode?kinds.size():14); i++) {
                         final int n = i;
                         btn((i == k ? "• " : "") + labels.get(i), right + (i % 2) * (cw + 4), top + 56 + (i / 2) * 23, cw,
                             () -> {
@@ -8005,7 +8037,7 @@ public class Studio {
                 if (collect()) {
                     if(clickMode){
                         if(!owner.l.elements.contains(target)||target.locked||!ClickSequences.supports(target))return;
-                        if(steps.stream().anyMatch(e->!ClickSequences.valid(e,owner.l.pages))){status="이벤트 종류 / 실행 값 확인";return;}
+                        if(steps.stream().anyMatch(e->!ClickSequences.valid(e,owner.l.pages)||!ClickSequences.linked(e,owner.l.variableDefaults))){status="이벤트 종류 / 실행 값 확인";return;}
                         owner.checkpoint();target.clickEvents=steps;owner.refreshSelection(target);
                     }else target.events=steps;
                     minecraft.setScreen(parent);

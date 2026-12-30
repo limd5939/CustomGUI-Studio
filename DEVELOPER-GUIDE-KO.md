@@ -176,3 +176,10 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - `ClickEventRules`: 이벤트 값, 지연 범위 및 대상 검증. `ClickSequences`: live GUI에 한정된 순차 실행, 기존 WatchEvents 실행기 공유, 화면 변경 시 취소. API 생성 행 및 거래 요소는 제외.
 - `LayoutDiagnostics` / `DiagnosticsScreen`: 파일 메뉴, 저장/닫기/내보내기 전 읽기 전용 검사. 명시적 검토 후 저장 가능.
 - 새 JSON 필드 `visibility`, `clickEvents`는 선택 사항; 기존 레이아웃은 빈 규칙/이벤트로 유지. 공유 ZIP 및 컴포넌트 가져오기에서 클릭 이벤트 삭제.
+
+### 0.9.9.4 GUI 변수 / 입력
+- `GuiVariables`: 입력 검증, 기본값, 단일 GUI 인스턴스 Bank, 단일 치환, 분기 구문.
+- `FormInput`, `FormInputPanel`, `FormInputRuntime`, `VariablePanel`: 입력 설정 및 클라이언트 UI.
+- `ClickSequences`: bounded forward-only branch; no loops or variable interpolation in commands.
+- `VisibilityRules`: var rules read the live Bank; never authorize server actions.
+- persisted: Layout.variableDefaults, Element.inputControl. Runtime Bank is editor-local.

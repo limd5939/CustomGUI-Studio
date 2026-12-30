@@ -56,7 +56,7 @@ final class ComponentLibrary {
     }
     private static Element visualCopy(Element a){
         Element b=G.fromJson(G.toJson(a),Element.class);
-        b.command="";b.eventCommand="";b.events=new ArrayList<>();b.clickEvents=new ArrayList<>();b.eventClose=false;b.eventDelay=0;
+        b.inputControl=null;b.command="";b.eventCommand="";b.events=new ArrayList<>();b.clickEvents=new ArrayList<>();b.eventClose=false;b.eventDelay=0;
         b.buy=false;b.sell=false;b.builtinTrade=false;b.tradePage=0;b.savedTradePage=0;b.targetPage=0;b.stockId="";
         b.showStock=false;b.personalLimit=0;b.globalLimit=0;b.questId="";
         b.dynamicSource="";b.dynamicTemplate="";b.mediaAction="none";b.mediaTarget="";

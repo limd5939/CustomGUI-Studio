@@ -15,6 +15,8 @@ final class LayoutDiagnostics {
             if(a.layerName!=null&&!a.layerName.isBlank()&&!Objects.equals(a.mediaId,a.layerName))targets.merge(a.layerName,1,Integer::sum);
         }
         for(var f:l.folders)if(f!=null)groups.add(f.page+":"+f.id);
+        var defaults=GuiVariables.sanitize(l.variableDefaults);
+        if(l.variableDefaults==null||!defaults.equals(l.variableDefaults))issues.add(new Issue("GUI 변수","변수 이름 / 초기값 / 개수 오류"));
         Set<String> assets=new HashSet<>();
         Set<String> sources=new HashSet<>(AddonClient.state());
         for(int i=0;i<l.elements.size();i++){
@@ -30,10 +32,13 @@ final class LayoutDiagnostics {
                 boolean inTemplate=l.elements.stream().filter(Objects::nonNull).filter(DynamicLayout::configured).anyMatch(v->DynamicLayout.template(l,v,v.dynamicTemplate).contains(a));
                 if(!inTemplate)issues.add(new Issue(label,"API 행 조건은 반복 카드 안에서만 동작"));
             }
+            if(a.inputControl!=null&&(!"button".equals(a.type)||!FormInput.valid(a.inputControl)||!FormInput.accepts(a.inputControl,defaults.get(a.inputControl.key))))issues.add(new Issue(label,"입력 요소 변수 / 초기값 연결 확인"));
+            if(("text".equals(a.type)||"button".equals(a.type))&&GuiVariables.references(a.value).stream().anyMatch(k->!defaults.containsKey(k)))issues.add(new Issue(label,"표시 변수 누락"));
+            if(a.visibility!=null&&a.visibility.active()&&a.visibility.rules.stream().anyMatch(r->r!=null&&"var".equals(r.type)&&!defaults.containsKey(r.key)))issues.add(new Issue(label,"표시 조건 변수 누락"));
             if(a.clickEvents!=null&&!a.clickEvents.isEmpty()){
                 if(!ClickSequences.supports(a)||a.clickEvents.size()>32)issues.add(new Issue(label,"클릭 이벤트 지원 요소 / 개수 확인"));
                 for(var e:a.clickEvents){
-                    if(!ClickSequences.valid(e,l.pages)){issues.add(new Issue(label,"클릭 이벤트 값 또는 페이지 오류"));continue;}
+                    if(!ClickSequences.valid(e,l.pages)||!ClickSequences.linked(e,defaults)){issues.add(new Issue(label,"클릭 이벤트 값 또는 페이지 오류"));continue;}
                     if(ClickEventRules.target(e.kind)&&targets.getOrDefault(e.value,0)!=1)
                         issues.add(new Issue(label,"이벤트 대상 없음 또는 이름 중복: "+e.value));
                 }
