@@ -35,7 +35,7 @@ class GuiManagerScreen extends ScaledScreen {
     }
     void savePrefs(){
         if(prefsFile==null)return;
-        var p=new Properties();p.setProperty("view",grid?"grid":"list");p.setProperty("descending",Boolean.toString(descending));
+        var p=new java.util.Properties();p.setProperty("view",grid?"grid":"list");p.setProperty("descending",Boolean.toString(descending));
         tags.forEach((n,t)->p.setProperty("tag."+n,t));stars.forEach(n->p.setProperty("star."+n,"true"));
         if(!ClientScope.write(prefsFile,p))status="분류 저장 실패";
     }

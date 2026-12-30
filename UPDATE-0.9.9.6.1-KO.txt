@@ -1,0 +1,10 @@
+CustomGUI Studio 0.9.9.6.1 — 컴파일 오류 수정
+
+0.9.9.6 기능을 그대로 유지합니다.
+- GuiManagerScreen.java: java.util.Properties 생성자를 명시.
+- PersonalVariables.java: java.util.Properties 생성자를 명시.
+- Studio.Properties(요소 설정 창)와 java.util.Properties(설정 파일)의 이름 충돌 해결.
+- 서버/클라이언트 코어 모두 동일 버전으로 교체.
+- 기존 GUI, 로컬 분류·썸네일·개인변수, 애드온 저장 형식 변경 없음.
+- BUILD.bat 실행 → OUTPUT/customgui-0.9.9.6.1.jar.
+- 기존 0.9.9.6 기능 설명은 UPDATE-0.9.9.6-KO.txt 참고.

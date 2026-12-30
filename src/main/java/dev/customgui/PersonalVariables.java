@@ -31,6 +31,6 @@ final class PersonalVariables {
     }
     void flush(){
         if(file==null)return;var now=snapshot();if(now.equals(last))return;
-        var p=new Properties();p.putAll(now);if(ClientScope.write(file,p))last=now;
+        var p=new java.util.Properties();p.putAll(now);if(ClientScope.write(file,p))last=now;
     }
 }

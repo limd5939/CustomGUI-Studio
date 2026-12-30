@@ -196,3 +196,7 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - GuiManagerScreen: 다중 선택/분류 및 복제 요청. Sync 패킷 32/33, 서버 OP 권한과 중복 이름 검증.
 - DesignClipboard: 명시적 시각 필드 복사, 대상의 기능/ID/좌표 보존.
 - LayoutDiagnostics: 앵커 및 분기 등 연결 검사, DiagnosticsScreen에서 경고 요소 이동.
+
+### 0.9.9.6.1
+- 설정 저장부에서 java.util.Properties를 완전 수식하여 Studio.Properties와의 이름 충돌 방지.
+- GUI 모델/네트워크/애드온 변경 없음.
