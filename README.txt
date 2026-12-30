@@ -1,4 +1,4 @@
-Custom GUI Studio 0.9.9.2 — Shop Display & ZIP Review Test
+Custom GUI Studio 0.9.9.3 — Conditions, Click Events & Diagnostics Test
 Forge 1.20.1 / Mohist / JDK 17.
 See START-HERE.txt, QUEST-AUTHORING-KO.txt and ADDON-MODULES-KO.txt.
 Run BUILD.bat to export the core mod JAR to OUTPUT.
@@ -14,3 +14,5 @@ Responsive layout, anchors and choice menus: see UPDATE-0.9.8.8-KO.txt.
 Workspace menu, layer icons, stretch and resolution layout preview: see UPDATE-0.9.8.9-KO.txt.
 Catalog economy and ZIP sharing: see UPDATE-0.9.9.1-KO.txt.
 Shop display aliases, detail formats, and ZIP review: see UPDATE-0.9.9.2-KO.txt.
+
+Advanced visibility rules, click events and diagnostics: see UPDATE-0.9.9.3-KO.txt.

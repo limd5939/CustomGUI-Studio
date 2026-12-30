@@ -29,7 +29,7 @@ final class SharedZipReview {
     static boolean hasRemovedActions(Element a) {
         return a.buy || a.sell || a.eventClose || (a.command != null && !a.command.isBlank() && !safeTradeCommand(a.command))
                 || (a.eventCommand != null && !a.eventCommand.isBlank()) || a.events != null && !a.events.isEmpty()
-                || a.watchMode != null && !a.watchMode.equals("off");
+                || a.clickEvents != null && !a.clickEvents.isEmpty() || a.watchMode != null && !a.watchMode.equals("off");
     }
 
     static SharedZipReview inspect(InputStream input, Collection<String> available) throws IOException {

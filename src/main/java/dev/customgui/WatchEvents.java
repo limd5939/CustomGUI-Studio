@@ -273,5 +273,6 @@ final class WatchEvents {
             }
         }
         runSteps(now);
+        ClickSequences.tick();
     }
 }

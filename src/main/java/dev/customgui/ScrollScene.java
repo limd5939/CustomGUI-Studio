@@ -117,7 +117,7 @@ final class ScrollScene {
 
         boolean draws(Element e) {
             Box b = block.drawBounds.get(e);
-            return !e.runtimeHidden && b != null && clip.w > 0 && clip.h > 0 && b.x - offsetX + shiftX < clip.right() && b.right() - offsetX + shiftX > clip.x && b.y - offsetY + shiftY < clip.bottom()
+            return !VisibilityRuntime.hidden(e) && b != null && clip.w > 0 && clip.h > 0 && b.x - offsetX + shiftX < clip.right() && b.right() - offsetX + shiftX > clip.x && b.y - offsetY + shiftY < clip.bottom()
                 && b.bottom() - offsetY + shiftY > clip.y;
         }
 
@@ -314,7 +314,7 @@ final class ScrollScene {
         for (int i = list.size() - 1; i >= 0; i--) {
             Block b = list.get(i);
             Element p = b.element;
-            if (!b.scroll() || p.runtimeHidden)
+            if (!b.scroll() || VisibilityRuntime.hidden(p))
                 continue;
             Region r = region(b);
             if (!r.outer.contains(x, y))
@@ -357,7 +357,7 @@ final class ScrollScene {
                 continue;
             Element p = b.element;
             Offset o = offsets.get(p);
-            if (o == null || !o.moving || p.runtimeHidden || p.runtimeDisabled || p == dragging)
+            if (o == null || !o.moving || VisibilityRuntime.hidden(p) || p.runtimeDisabled || p == dragging)
                 continue;
             if (!p.scrollSmooth) {
                 o.x = o.tx;
@@ -413,7 +413,7 @@ final class ScrollScene {
             return true;
         for (Block b : list)
             if (b.element == dragging) {
-                if (b.element.runtimeHidden || b.element.runtimeDisabled) {
+                if (VisibilityRuntime.hidden(b.element) || b.element.runtimeDisabled) {
                     cancel();
                     return true;
                 }

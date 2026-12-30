@@ -204,6 +204,10 @@ public class Studio {
         TimelineMotion.Settings timeline;
         ResponsiveLayout.Anchor anchor;
         ArrayList<EventStep> events = new ArrayList<>();
+        ArrayList<EventStep> clickEvents = new ArrayList<>();
+        VisibilityRules.Settings visibility;
+        transient boolean conditionHidden;
+        transient Map<String,String> conditionRow;
         transient boolean runtimeHidden = false, runtimeDisabled = false, dynamicTemplateHidden = false, dynamicGenerated = false;
         String dynamicSource = "", dynamicTemplate = "";
         int dynamicColumns = 1, dynamicGap = 6, dynamicPadding = 8, dynamicLimit = 64, dynamicPreviewRows = 24, dynamicRefreshSeconds = 0;
@@ -523,6 +527,7 @@ public class Studio {
             a.sell = false;
             a.eventCommand = "";
             a.events = new ArrayList<>();
+            a.clickEvents = new ArrayList<>();
             a.eventClose = false;
             a.watchMode = "off";
         }
@@ -2484,6 +2489,15 @@ public class Studio {
             minecraft.setScreen(new TimelinePanel(this,selected));
         }
 
+        void openVisibility() {
+            if(tradeRoot!=null||selected==null||selected.locked||!l.elements.contains(selected)){status="편집할 요소를 선택하세요";return;}
+            apply();minecraft.setScreen(new VisibilityPanel(this,selected));
+        }
+        void openClickEvents() {
+            if(tradeRoot!=null||selected==null||selected.locked||!ClickSequences.supports(selected)){status="버튼 / 텍스트 / 이미지 / 일반 슬롯을 선택하세요";return;}
+            apply();minecraft.setScreen(new EventEditor(this,selected));
+        }
+
         void openMotion() {
             if (tradeRoot != null || selected == null || !ElementMotion.supports(selected.type)) {
                 status = "이미지 / 텍스트 / 버튼 / 아이템 / 퀘스트 슬롯을 선택하세요";
@@ -2820,12 +2834,10 @@ public class Studio {
                 minecraft.setScreen(new Trade(v, sample));
                 return;
             }
-            Layout ready = l;
-            if (DynamicLayout.hasConfigured(l)) {
-                ready = G.fromJson(G.toJson(l), Layout.class);
-                ready.bindingSamples.putAll(l.bindingSamples);
+            Layout ready = G.fromJson(G.toJson(l), Layout.class);
+            ready.bindingSamples.putAll(l.bindingSamples);
+            if (DynamicLayout.hasConfigured(l))
                 DynamicLayout.expand(ready, true, a -> G.fromJson(G.toJson(a), Element.class));
-            }
             Editor v = new Editor(name, ready, true);
             v.parent = this;
             v.currentPage = currentPage;
@@ -2864,6 +2876,8 @@ public class Studio {
                 c.mediaId = ids.get(a.mediaId);
                 c.mediaTarget = remapTargets(c.mediaTarget, ids);
                 TimelineMotion.remap(c.timeline, ids);
+                ClickSequences.remap(c,ids);
+                ClickSequences.pageChanged(c,old,currentPage,false);
                 ResponsiveLayout.remap(c.anchor,ids);
                 if (!c.layerGroup.isBlank())
                     c.layerGroup = folders.computeIfAbsent(c.layerGroup, k -> UUID.randomUUID().toString());
@@ -2906,6 +2920,7 @@ public class Studio {
                 a.mediaId = ids.get(a.mediaId);
                 a.mediaTarget = remapTargets(a.mediaTarget, ids);
                 TimelineMotion.remap(a.timeline, ids);
+                ClickSequences.remap(a,ids);
                 ResponsiveLayout.remap(a.anchor,ids);
                 a.stockId = "";
                 a.dynamicSource = "";
@@ -2966,7 +2981,7 @@ public class Studio {
         int currentPage = 1;
 
         boolean visible(Element a) {
-            return (!preview || !a.runtimeHidden && !a.dynamicTemplateHidden) && (preview || !a.editorHidden) && (a.page == 0 || a.page == currentPage);
+            return (!preview || !VisibilityRuntime.hidden(a) && !a.dynamicTemplateHidden) && (preview || !a.editorHidden) && (a.page == 0 || a.page == currentPage);
         }
 
         final String name;
@@ -3282,25 +3297,30 @@ public class Studio {
             g.drawCenteredString(font, "+", x + 90, y + 6, 0xffe4e8ef);
         }
 
-        void persist() {
-            if (tradeRoot != null) {
-                saveTemplate();
+        void inspectLayout(){
+            if(tradeRoot!=null){status="일반 GUI 편집기에서 사용하세요";return;}
+            apply();minecraft.setScreen(new DiagnosticsScreen(this,LayoutDiagnostics.inspect(l),null));
+        }
+
+        void persist(){persist(null);}
+        void persist(Runnable after){
+            if(tradeRoot!=null){saveTemplate();if(!dirty&&after!=null)after.run();return;}
+            apply();
+            var issues=LayoutDiagnostics.inspect(l);
+            if(!issues.isEmpty()){
+                minecraft.setScreen(new DiagnosticsScreen(this,issues,()->persistChecked(after)));
                 return;
             }
-            apply();
+            persistChecked(after);
+        }
+        void persistChecked(Runnable after){
             try {
-                save(name, l);
-                status = "저장 완료";
-                for (Element a : l.elements)
-                    for (String f : refs(a))
-                        if (!validPng(f))
-                            status = "저장됨 / 이미지 오류: " + f;
-                dirty = false;
+                save(name,l);
+                dirty=false;
                 ClientSync.publish(name);
-                status = "로컬 저장 / 서버 결과는 채팅 확인";
-            } catch (Exception e) {
-                status = e.getMessage();
-            }
+                status="로컬 저장 / 서버 결과는 채팅 확인";
+                if(after!=null)after.run();
+            }catch(Exception e){status=e.getMessage();}
         }
 
         boolean dirty, cleanView, workspace = !prefs.background.equals("game");
@@ -3924,6 +3944,7 @@ public class Studio {
                 b.mediaId = media.get(a.mediaId);
                 b.mediaTarget = remapTargets(a.mediaTarget, media);
                 TimelineMotion.remap(b.timeline,media);
+                ClickSequences.remap(b,media);
                 ResponsiveLayout.remap(b.anchor,media);
                 b.stockId = "";
                 if (!b.dynamicTemplate.isBlank()) {
@@ -4673,11 +4694,10 @@ public class Studio {
             }
             try {
                 if (exporting) {
-                    persist();
-                    if (dirty)
-                        return;
-                    exportZip(name);
-                    status = "ZIP 내보내기 완료";
+                    persist(()->{
+                        try{exportZip(name);status="ZIP 내보내기 완료";}
+                        catch(Exception e){status="ZIP 오류: "+e.getMessage();}
+                    });
                 } else {
                     importZip(name);
                     status = "ZIP 가져오기 완료 (imports/" + name + ".zip)";
@@ -4689,7 +4709,7 @@ public class Studio {
 
         List<MenuEntry> menuEntries(int i) {
             List<MenuEntry> entries = switch (i) {
-                case 0 -> List.of(entry("저장", "save", "Ctrl+S", "저장"), new MenuEntry("ZIP 내보내기", "export", "", () -> zipAction(true)),
+                case 0 -> List.of(entry("저장", "save", "Ctrl+S", "저장"), new MenuEntry("GUI 제작 검사", "settings", "", this::inspectLayout), new MenuEntry("ZIP 내보내기", "export", "", () -> zipAction(true)),
                     new MenuEntry("현재 이름 ZIP 가져오기", "import", "", () -> zipAction(false)), new MenuEntry("GUI 관리", "layers",
                     "", () -> {
                     if (tradeRoot != null) {
@@ -4772,6 +4792,7 @@ public class Studio {
                     new MenuEntry(windows.mark("font") + "폰트 라이브러리", "text", "", this::toggleFonts),
                     new MenuEntry(windows.mark("color") + "색상 선택", "surface", "", this::toggleColor));
                 case 6 -> List.of(new MenuEntry("선택 요소 연출 / 조건", "motion", "", this::openMotion),
+                new MenuEntry("고급 표시 조건 (AND / OR)", "settings", "", this::openVisibility), new MenuEntry("클릭 이벤트 / 순차 실행", "timeline", "", this::openClickEvents),
                 new MenuEntry("애니메이션 타임라인", "timeline", "", this::openTimeline), new MenuEntry("GUI 전체 전환 연출", "transition", "", () -> {
                     if (tradeRoot != null) return;
                     apply();
@@ -4822,7 +4843,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.2", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.3", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5091,6 +5112,7 @@ public class Studio {
                                 a.tradePage = 0;
                             else if (a.tradePage > deleted)
                                 a.tradePage--;
+                            ClickSequences.pageChanged(a,deleted,0,true);
                             if (a.targetPage == deleted)
                                 a.targetPage = 0;
                             else if (a.targetPage > deleted)
@@ -5278,6 +5300,7 @@ public class Studio {
                                 a.tradePage = 0;
                             else if (a.tradePage > deleted)
                                 a.tradePage--;
+                            ClickSequences.pageChanged(a,deleted,0,true);
                             if (a.targetPage == deleted)
                                 a.targetPage = 0;
                             else if (a.targetPage > deleted)
@@ -5407,7 +5430,7 @@ public class Studio {
                     a.stockId = "";
                     String oldId=a.mediaId;
                     a.mediaId = UUID.randomUUID().toString();
-                    if(oldId!=null)TimelineMotion.remap(a.timeline,Map.of(oldId,a.mediaId));
+                    if(oldId!=null){TimelineMotion.remap(a.timeline,Map.of(oldId,a.mediaId));ClickSequences.remap(a,Map.of(oldId,a.mediaId));}
                     if (ScrollScene.isScroll(a)) {
                         Folder f = new Folder();
                         f.id = UUID.randomUUID().toString();
@@ -5689,7 +5712,7 @@ public class Studio {
             double lx = (mx - bx()) / scale(), ly = (my - by()) / scale();
             for (var block : scrollScene.blocks(l, currentPage)) {
                 Element a = block.element;
-                if (a.runtimeHidden)
+                if (VisibilityRuntime.hidden(a))
                     continue;
                 if (!block.scroll()) {
                     var shift=responsiveRuntime.shift(a);
@@ -5872,6 +5895,7 @@ public class Studio {
             g.pose().scale((float) scale(), (float) scale(), 1);
             if (!preview && !cleanView && prefs.artboard)
                 EditorTheme.artboard(g, cw(), ch());
+            if (preview) VisibilityRuntime.refresh(l);
             var frameElements = l.elements.stream().filter(this::visible).toList();
             if (preview) {
                 MotionRuntime.transform(g, sceneMotion.frame(motionTime()), cw()/2.0, ch()/2.0);
@@ -6095,6 +6119,7 @@ public class Studio {
             if (a.runtimeDisabled)
                 return true;
             boolean timelineFired=motionRuntime.timeline.click(a,motionTime());
+            if(ClickSequences.configured(a)){ClickSequences.click(this,a);return true;}
             if (PlayerElements.is(a)) {
                 if ("inventory".equals(a.type) && a.inventoryHotbarClick && minecraft.player != null && !minecraft.player.isSpectator()) {
                     int slot = PlayerInventoryLayout.hotbarAt(a.inventoryMode, a.inventoryIndex, ax, ay, a.w, a.h,
@@ -6160,6 +6185,7 @@ public class Studio {
         }
 
         boolean previewClick(double x, double y) {
+            VisibilityRuntime.refresh(l);
             prepareResponsive();
             double lx = (x - bx()) / scale(), ly = (y - by()) / scale();
             var blocks = scrollScene.blocks(l, currentPage);
@@ -6167,7 +6193,7 @@ public class Studio {
             for (int i = blocks.size() - 1; i >= 0; i--) {
                 var block = blocks.get(i);
                 Element a = block.element;
-                if (a.runtimeHidden)
+                if (VisibilityRuntime.hidden(a))
                     continue;
                 if (!block.scroll()) {
                     var shift=responsiveRuntime.shift(a);
@@ -6456,6 +6482,7 @@ public class Studio {
         }
 
         public boolean scrollUi(double x, double y, double delta) {
+            if(preview) VisibilityRuntime.refresh(l);
             if(preview)prepareResponsive();
             if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.config.enabled) {
@@ -6518,7 +6545,7 @@ public class Studio {
         }
 
         public boolean dragUi(double x, double y, int b, double dx, double dy) {
-            if(preview)prepareResponsive();
+            if(preview){VisibilityRuntime.refresh(l);prepareResponsive();}
             if (preview && sceneMotion.busy()) return true;
             if (preview && runtimeView.drag(b, dx, dy, baseScale()))
                 return true;
@@ -6531,6 +6558,7 @@ public class Studio {
                 return true;
             }
             if (b == 0 && sliderDrag != null) {
+                if(VisibilityRuntime.hidden(sliderDrag)){sliderDrag=null;return true;}
                 var motion = motionRuntime.click(sliderDrag);
                 if (motion == null) return true;
                 double[] inverse=motion.inverse((x-bx())/scale(),(y-by())/scale(),sliderDragX+sliderDrag.w/2.0,sliderDragY+sliderDrag.h/2.0);
@@ -6725,12 +6753,8 @@ public class Studio {
                 if (dirty) {
                     minecraft.setScreen(new StudioConfirm(ok -> {
                         if (ok) {
-                            persist();
-                            if (dirty) {
-                                minecraft.setScreen(this);
-                                return;
-                            }
-                            minecraft.setScreen(null);
+                            minecraft.setScreen(this);
+                            persist(()->minecraft.setScreen(null));
                         } else
                             minecraft.setScreen(this);
                     }, Component.literal("변경사항 저장"), Component.literal("현재 GUI를 저장하고 편집기를 닫습니다.\n취소하면 현재 작업을 유지한 채 편집기로 돌아갑니다."), "저장하고 닫기", "계속 편집"));
@@ -7820,7 +7844,10 @@ public class Studio {
     }
 
     static class EventEditor extends ScaledScreen {
-        final Properties parent;
+        final Screen parent;
+        final Editor owner;
+        final Element target;
+        final boolean clickMode;
         final ArrayList<EventStep> steps;
         int selected = 0;
         EditBox value, delay;
@@ -7831,12 +7858,15 @@ public class Studio {
             "버튼 비활성화", "사운드", "영상 재생", "영상 일시정지", "영상 정지", "채팅", "타이틀");
 
         EventEditor(Properties p) {
-            super(Component.literal("고급 이벤트"));
-            parent = p;
-            steps = new ArrayList<>();
-            if (p.draft.events != null)
-                for (EventStep e : p.draft.events)
-                    steps.add(G.fromJson(G.toJson(e), EventStep.class));
+            this(p,p.owner,p.draft,false);
+        }
+        EventEditor(Editor owner,Element e){this(owner,owner,e,true);}
+        private EventEditor(Screen parent,Editor owner,Element target,boolean clickMode){
+            super(Component.literal(clickMode?"클릭 이벤트":"고급 이벤트"));
+            this.parent=parent;this.owner=owner;this.target=target;this.clickMode=clickMode;
+            steps=new ArrayList<>();
+            var list=clickMode?target.clickEvents:target.events;
+            if(list!=null)for(var e:list)if(e!=null&&steps.size()<32)steps.add(G.fromJson(G.toJson(e),EventStep.class));
         }
 
         void btn(String t, int x, int y, int w, Runnable r) {
@@ -7949,8 +7979,8 @@ public class Studio {
                         btn("대상 목록에서 선택", right, top + 208, rw, () -> {
                             if (!collect())
                                 return;
-                            var targets = parent.owner.l.elements.stream().filter(a -> k >= 9 ? videoElement(a) : k >= 6 ? "button".equals(a.type) : true).toList();
-                            var names = targets.stream().map(a -> (a.layerName.isBlank() ? a.type : a.layerName) + " #" + (parent.owner.l.elements.indexOf(a) + 1)).toList();
+                            var targets = owner.l.elements.stream().filter(a -> k >= 9 ? videoElement(a) : k >= 6 ? "button".equals(a.type) : true).toList();
+                            var names = targets.stream().map(a -> (a.layerName.isBlank() ? a.type : a.layerName) + " #" + (owner.l.elements.indexOf(a) + 1)).toList();
                             minecraft.setScreen(new ChoiceMenu(this, "이벤트 대상", names, - 1, i -> e.value = targets.get(i).mediaId));
                         });
                     }
@@ -7973,7 +8003,11 @@ public class Studio {
             btn("취소", right, top + tall - 28, (rw - 4) / 2, () -> minecraft.setScreen(parent));
             btn("적용", right + (rw + 4) / 2, top + tall - 28, (rw - 4) / 2, () -> {
                 if (collect()) {
-                    parent.draft.events = steps;
+                    if(clickMode){
+                        if(!owner.l.elements.contains(target)||target.locked||!ClickSequences.supports(target))return;
+                        if(steps.stream().anyMatch(e->!ClickSequences.valid(e,owner.l.pages))){status="이벤트 종류 / 실행 값 확인";return;}
+                        owner.checkpoint();target.clickEvents=steps;owner.refreshSelection(target);
+                    }else target.events=steps;
                     minecraft.setScreen(parent);
                 }
             });
@@ -7982,7 +8016,7 @@ public class Studio {
         protected void renderUi(GuiGraphics g, int x, int y, float d) {
             renderBackground(g);
             panel(g, left, top, wide, tall);
-            g.drawString(font, "고급 이벤트 편집기", left + 10, top + 10, 0xffe4e8ef);
+            g.drawString(font, clickMode?"클릭 이벤트 · 기존 클릭 동작 대체":"고급 이벤트 편집기", left + 10, top + 10, 0xffe4e8ef);
             g.drawString(font, steps.size() + " / 32", left + wide - 54, top + 10, 0xff9caec2);
             g.fill(left + listW + 9, top + 28, left + listW + 10, top + tall - 8, 0xff46505e);
             for (int j = 0; j < rows() && offset + j < steps.size(); j++) {

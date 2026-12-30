@@ -170,3 +170,9 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - SharedZipArchive: 순수 JDK ZIP 읽기, 경로/중복/크기/항목 수 검사, 파일 시스템 쓰기 없음.
 - SharedZipReview: Layout 구조 및 미디어 검증, API/링크/상품 경고와 가져오기 정책 검토.
 - SharedZipReviewScreen: 동일 검토 데이터를 승인한 경우에만 가져온다. 취소 시 쓰기 없음. 저장 시 별도 서버 게시.
+
+## 0.9.9.3: 조건 / 클릭 이벤트 / 진단
+- `VisibilityRules`: 순수 규칙 검증 및 평가. `VisibilityRuntime`: 플레이어 상태 + 생성된 행 데이터, `conditionHidden`은 transient. 기존 `runtimeHidden`과 결합하되 이벤트 표시 상태와 분리.
+- `ClickEventRules`: 이벤트 값, 지연 범위 및 대상 검증. `ClickSequences`: live GUI에 한정된 순차 실행, 기존 WatchEvents 실행기 공유, 화면 변경 시 취소. API 생성 행 및 거래 요소는 제외.
+- `LayoutDiagnostics` / `DiagnosticsScreen`: 파일 메뉴, 저장/닫기/내보내기 전 읽기 전용 검사. 명시적 검토 후 저장 가능.
+- 새 JSON 필드 `visibility`, `clickEvents`는 선택 사항; 기존 레이아웃은 빈 규칙/이벤트로 유지. 공유 ZIP 및 컴포넌트 가져오기에서 클릭 이벤트 삭제.

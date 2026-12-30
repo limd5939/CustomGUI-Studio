@@ -83,6 +83,7 @@ final class DynamicLayout {
         a.dynamicGenerated = true;
         a.command = "";
         a.events = new ArrayList<>();
+        a.clickEvents = new ArrayList<>();
         a.eventCommand = "";
         a.eventClose = false;
         a.targetPage = 0;
@@ -197,6 +198,11 @@ final class DynamicLayout {
                     safe(a);
                     a.dynamicContainer = key(v);
                     a.dynamicRowId = row.id();
+                    var conditionRow = new LinkedHashMap<String,String>(row.fields());
+                    conditionRow.put("title", row.title()); conditionRow.put("detail",row.detail());
+                    conditionRow.put("id",row.id()); conditionRow.put("item",row.itemId());
+                    conditionRow.put("index",Integer.toString(count+1));
+                    a.conditionRow = Map.copyOf(conditionRow);
                     a.dynamicSelectable = v.dynamicClickable && snapshot.selectable();
                     if ("text".equals(a.type) || "button".equals(a.type) || "slot".equals(a.type))
                         a.value = bind(a.value, row, count + 1);
