@@ -33,7 +33,7 @@ final class SharedZipReviewScreen extends ScaledScreen {
         button(">", x + 34, y + 156, 30, () -> page = Math.min(pages() - 1, page + 1));
         int half = (w - 4) / 2;
         button("취소", x, y + 204, half, this::onClose);
-        var confirm = new StudioButton("복사본 가져오기", x + half + 4, y + 204, half, () -> parent.importReviewed(name, review));
+        var confirm = new StudioButton("복사본 가져오기", x + half + 4, y + 204, half, 20, () -> parent.importReviewed(name, review));
         confirm.primaryAction = true;
         addRenderableWidget(confirm);
     }

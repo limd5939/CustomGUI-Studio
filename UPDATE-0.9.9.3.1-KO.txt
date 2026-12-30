@@ -1,0 +1,8 @@
+CustomGUI Studio 0.9.9.3.1 — Compile Fix
+
+- 0.9.9.3 빌드 로그: SharedZipReviewScreen.java:36, StudioButton 생성자 인자 개수 불일치 (높이 누락).
+- 복사본 가져오기 버튼에 높이 20을 전달하도록 수정. 기존 UI 높이와 동일.
+- 이전 버전의 고급 표시 조건 / 클릭 이벤트 / GUI 제작 검사 유지.
+- JDK 17 사용, BUILD.bat 실행 후 OUTPUT/customgui-0.9.9.3.1.jar를 서버·클라이언트에 함께 적용. 기존 0.3.0 상점 및 0.5.0 퀘스트 애드온 그대로 사용.
+- 사용자가 제공한 빌드 로그에서 컴파일 오류 한 건을 확인하여 수정. 9건의 deprecated 경고는 기존 경고로, 이번 실패 원인이 아님.
+- 전체 Forge 빌드는 현재 환경의 Gradle 다운로드 제한으로 재검증 불가.
