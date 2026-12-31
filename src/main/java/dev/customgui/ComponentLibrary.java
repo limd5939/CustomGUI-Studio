@@ -15,7 +15,7 @@ final class ComponentLibrary {
         ArrayList<Element> elements=new ArrayList<>();
         ArrayList<Folder> folders=new ArrayList<>();
     }
-    private static Path path(){return ROOT.resolve("components.json");}
+    private static Path path(){return ClientWorkspace.root().resolve("components.json");}
     static Entry[] read() throws IOException {
         var slots=new Entry[SLOTS];Path p=path();
         if(!Files.exists(p))return slots;

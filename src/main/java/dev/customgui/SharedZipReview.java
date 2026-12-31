@@ -27,7 +27,7 @@ final class SharedZipReview {
     }
 
     static boolean hasRemovedActions(Element a) {
-        return a.buy || a.sell || a.eventClose || (a.command != null && !a.command.isBlank() && !safeTradeCommand(a.command))
+        return a.buy || a.sell || a.directTrade || a.eventClose || (a.command != null && !a.command.isBlank() && !safeTradeCommand(a.command))
                 || (a.eventCommand != null && !a.eventCommand.isBlank()) || a.events != null && !a.events.isEmpty()
                 || a.clickEvents != null && !a.clickEvents.isEmpty() || a.watchMode != null && !a.watchMode.equals("off");
     }
@@ -61,6 +61,7 @@ final class SharedZipReview {
         if (l.quests != null && quests.size() != l.quests.size()) warnings.add("잘못된/중복 퀘스트 제외: " + (l.quests.size() - quests.size()) + "개");
         if (!shops.isEmpty()) {
             sources.add(ShopCatalog.SOURCE);
+            if(shops.stream().anyMatch(ShopCatalog.Product::directTrade))warnings.add("즉시 거래 상품 포함: 저장 전 클릭 방식과 가격을 확인하세요");
             if (shops.stream().anyMatch(p -> !"emerald".equals(p.currency()) && !"internal".equals(p.currency())))
                 warnings.add("화폐 거래: 서버 경제 연동은 저장 후 확인 필요");
         }

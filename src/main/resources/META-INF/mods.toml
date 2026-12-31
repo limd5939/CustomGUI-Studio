@@ -3,9 +3,9 @@ loaderVersion="[47,)"
 license="All Rights Reserved"
 [[mods]]
 modId="customgui"
-version="0.9.9.8"
+version="1.0.0"
 displayName="Custom GUI Studio"
-description="GUI layout editor prototype"
+description="Custom GUI editor and runtime"
 [[dependencies.customgui]]
 modId="forge"
 mandatory=true

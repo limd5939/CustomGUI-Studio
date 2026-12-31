@@ -63,7 +63,7 @@ final class DynamicServer {
                     money ? Integer.parseInt(str(p, "maxUnits", "0")) : 1,
                     money ? Integer.parseInt(str(p, "personalLimit", "0")) : 0,
                     money ? Integer.parseInt(str(p, "globalLimit", "0")) : 0,
-                    str(p, "currencyName", ""), str(p, "detailFormat", "")));
+                    str(p, "currencyName", ""), str(p, "detailFormat", ""), bool(p, "directTrade", false), str(p, "quickMode", "split"), num(p,"shiftBundles",QuickTrade.DEFAULT_SHIFT),str(p,"quickTip","")));
             } catch (RuntimeException ignored) {}
         return ShopCatalog.sanitize(items);
     }
@@ -203,6 +203,10 @@ final class DynamicServer {
     }
 
     static void notice(ServerPlayer p, String name, String token, String kind, String message, String title, String count) {
+        notice(p,name,token,kind,message,title,count,0);
+    }
+
+    static void notice(ServerPlayer p, String name, String token, String kind, String message, String title, String count, int requestId) {
         JsonObject o = new JsonObject();
         o.addProperty("token", token);
         o.addProperty("message", DynamicListApi.clean(message, 160));
@@ -210,7 +214,7 @@ final class DynamicServer {
         o.addProperty("title", DynamicListApi.clean(title, 100));
         o.addProperty("count", count);
         byte[] data = o.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        Sync.NET.send(net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> p), new Sync.Packet(24, name, 0, 0,
+        Sync.NET.send(net.minecraftforge.network.PacketDistributor.PLAYER.with(() -> p), new Sync.Packet(24, name, requestId, 0,
             data));
     }
 
@@ -221,7 +225,7 @@ final class DynamicServer {
             session.touched = now;
         } else if (!session.refresh(now))
             return;
-        java.nio.file.Path f = ServerEconomy.ROOT.resolve("layouts").resolve(name + ".json");
+        java.nio.file.Path f = ServerEconomy.root(player).resolve("layouts").resolve(name + ".json");
         if (!java.nio.file.Files.isRegularFile(f) || java.nio.file.Files.size(f) > 4 * 1024 * 1024) {
             notice(player, name, session.token, "GUI를 다시 열어 주세요");
             return;
@@ -297,18 +301,18 @@ final class DynamicServer {
             List<ShopCatalog.Product> products = List.of();
             if (ShopCatalog.SOURCE.equals(source)) {
                 try {
-                    products = products(ServerEconomy.layout(packet.name()));
+                    products = products(ServerEconomy.layout(p, packet.name()));
                 } catch (Exception ignored) {}
             }
             List<QuestCatalog.Quest> quests = List.of();
             if (QuestCatalog.SOURCE.equals(source)) {
                 try {
-                    quests = position(quests(ServerEconomy.layout(packet.name())), p);
+                    quests = position(quests(ServerEconomy.layout(p, packet.name())), p);
                 } catch (Exception ignored) {}
             }
             var catalog = new DynamicRouter.Catalog();
             var result = (ShopCatalog.SOURCE.equals(source)
-                ? CatalogShop.resolve(catalog, ServerEconomy.layout(packet.name()), p, context, BindingData.MAX_SAMPLES, products)
+                ? CatalogShop.resolve(catalog, ServerEconomy.layout(p, packet.name()), p, context, BindingData.MAX_SAMPLES, products)
                 : catalog.resolve(source, context, BindingData.MAX_SAMPLES, products, quests)).snapshot();
             var snapshot = BindingData.safeSample(result);
             var response = new JsonObject();
@@ -332,6 +336,10 @@ final class DynamicServer {
         } catch (Exception ignored) {}
     }
 
+    static void actionError(ServerPlayer player, Sync.Packet packet, String token, String message) {
+        notice(player,packet.name(),token,"error",message,"","",packet.kind()==21 ? packet.index() : 0);
+    }
+
     static void request(ServerPlayer player, Sync.Packet packet) throws Exception {
         if (packet.data().length > 512)
             return;
@@ -344,18 +352,20 @@ final class DynamicServer {
         if (session == null || !session.name.equals(name) || !session.token.equals(values[0]))
             return;
         if (now - session.touched >= DynamicSessions.TTL) {
-            notice(player, name, session.token, "GUI를 다시 열어 주세요");
+            actionError(player,packet,session.token,"GUI를 다시 열어 주세요");
             DynamicSessions.close(player.getUUID());
             return;
         }
         if (packet.kind() == 21) {
-            if (!session.click(now))
+            if (!session.click(now)) {
+                if(packet.index()>0) actionError(player,packet,session.token,"잠시 후 다시 거래하세요");
                 return;
+            }
         } else if (session.lastRefresh != 0 && now - session.lastRefresh < 1_000_000_000L)
             return;
-        String rev = Sync.revision(name);
+        String rev = Sync.revision(player, name);
         if (!session.matches(name, rev, values[0], now) || !Objects.equals(Sync.opened.get(player.getUUID()), rev)) {
-            notice(player, name, session.token, "GUI가 변경되었습니다. 다시 열어 주세요.");
+            actionError(player,packet,session.token,"GUI가 변경되었습니다. 다시 열어 주세요.");
             DynamicSessions.close(player.getUUID());
             return;
         }
@@ -365,24 +375,49 @@ final class DynamicServer {
         }
         var b = session.allowed(values[1], values[2]);
         if (b == null) {
-            notice(player, name, session.token, "현재 목록에서 선택할 수 없는 항목");
+            actionError(player,packet,session.token,"현재 목록에서 선택할 수 없는 항목");
             return;
         }
         ShopCatalog.Product product = ShopCatalog.SOURCE.equals(b.provider())
             ? b.products().stream().filter(v -> v.id().equals(values[2])).findFirst().orElse(null) : null;
         boolean money = product != null && product.money();
+        boolean quick = packet.index() > 0;
+        if (quick && (product == null || !product.directTrade())) {
+            actionError(player,packet,session.token,"즉시 거래가 설정되지 않은 상품");
+            return;
+        }
         int units = 1;
         boolean buy = product != null && product.buys();
         DynamicListApi.ClickResult result;
-        if (money) {
+        if(quick){
+            // Only saved product policy decides direction and bundle count. Client supplies mouse and modifier, never price.
+            if(values.length!=6||!Set.of("0","1").contains(values[3])||!Set.of("0","1").contains(values[4])){
+                actionError(player,packet,session.token,"즉시 거래 요청 오류");return;
+            }
+            var action=QuickTrade.action(Integer.parseInt(values[3]),product.buys(),product.sells(),product.quickMode());
+            if(action==QuickTrade.Action.NONE){
+                actionError(player,packet,session.token,"즉시 거래 방향이 비활성화되어 있습니다");return;
+            }
+            buy=action==QuickTrade.Action.BUY;
+            units=product.quickUnits("1".equals(values[4]));
+            if(money){
+                if(!Set.of("vault","internal").contains(values[5])){
+                    actionError(player,packet,session.token,"경제 연동 확인 필요");return;
+                }
+                result=CatalogShop.trade(player,name,ServerEconomy.layout(player, name),b.identity(),product,buy,units,values[5]);
+            }else{
+                if(!"emerald".equals(values[5])){actionError(player,packet,session.token,"교환 화폐 오류");return;}
+                result=CatalogShop.barter(player,b.identity(),product,buy,units);
+            }
+        } else if (money) {
             if (values.length != 6 || !Set.of("buy", "sell").contains(values[3])
                     || !values[4].matches("[0-9]{1,4}") || !Set.of("vault", "internal").contains(values[5])) {
-                notice(player, name, session.token, "거래 설정을 확인하세요");
+                actionError(player,packet,session.token,"거래 설정을 확인하세요");
                 return;
             }
             units = Integer.parseInt(values[4]);
             buy = "buy".equals(values[3]);
-            result = CatalogShop.trade(player, name, ServerEconomy.layout(name), b.identity(), product, buy, units, values[5]);
+            result = CatalogShop.trade(player, name, ServerEconomy.layout(player, name), b.identity(), product, buy, units, values[5]);
         } else {
             if (values.length != 3) return;
             result = DynamicRouter.activate(b.provider(), b.context(), values[2], b.limit(), b.identity(), b.products(),
@@ -406,7 +441,7 @@ final class DynamicServer {
             }
         }
         notice(player, name, session.token, kind,
-            result.message().isBlank() ? (result.accepted() ? "선택 완료" : "선택 실패") : result.message(), title, count);
+            result.message().isBlank() ? (result.accepted() ? "선택 완료" : "선택 실패") : result.message(), title, count, packet.index());
         if (result.refresh())
             refresh(player, name, session, true);
     }

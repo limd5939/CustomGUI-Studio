@@ -22,7 +22,7 @@ final class TooltipRenderer {
             }
             return e.value == null ? "" : e.value;
         }
-        var snapshot = owner.l.dynamicSnapshots == null ? null : owner.l.dynamicSnapshots.get(e.dynamicContainer);
+        var snapshot = owner.l.appliedDynamicSnapshots.get(e.dynamicContainer);
         if (snapshot != null) {
             int n = 0;
             for (var r : snapshot.rows()) {

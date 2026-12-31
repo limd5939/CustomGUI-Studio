@@ -210,3 +210,21 @@ Studio.java는 아직 큰 클래스이다. 이번 버전은 클래스/메서드/
 - HistoryStore: 서버 JSON 스냅샷, SHA-256 변경 검사, 20개 보존, 기존 이력 읽기.
 - HistoryScreen: GUI 매니저에서 OP 전용 요청(34~37), 서버 미디어 참조 검증 후 복구.
 - LayoutDiagnostics: 그룹 순환/중복 검사, 반복 카드 조회 재사용.
+
+## 0.9.9.9 즉시 거래 및 미디어 진단
+- QuickTrade: 클릭 방향 정책. QuickTradeClient: 런타임 요청 상관 ID와 중복 요청 방지.
+- ShopCatalog.Product.directTrade: 기존 JSON은 false. DynamicServer와 Sync에서 서버 저장 설정 확인 후 기존 거래 루틴 호출.
+- ResourceAudit / ResourceAuditScreen: 로컬 미디어 참조 현황 (읽기 전용).
+
+## 0.9.10.0 즉시 거래 버튼
+- directTrade 필드는 이전 저장과 호환되며 quickMode(buy/sell/split)가 실제 클릭 매핑을 지정. 누락된 quickMode는 split.
+- 일반 버튼의 quickTarget은 같은 GUI의 상품 슬롯 mediaId를 참조. 단일 ID 일치, 반복 템플릿 및 거래창 내부 제외, 서버 저장본에서 재확인. 모델 복사 및 그룹 복제에서는 함께 복제한 슬롯 ID로 연결 리매핑.
+- Sync 패킷 38의 첫 바이트는 이제 구매 여부가 아닌 마우스 버튼(0/1). 프로토콜 100. 서버에서 QuickTrade.action 후 ServerEconomy.trade(...,1).
+- Catalog direct mode는 QuickTrade.permits로 서버 재검증. 상품 재고 ID는 모드/버튼 변경과 독립.
+
+## 0.9.10.1 Shift / API 상점 수정
+- AppliedRows: DynamicLayout의 staging snapshot clear 이후에도 화면에서 적용된 행(backend 포함)을 DynamicClient/TooltipRenderer에서 조회.
+- ShopCatalog.Product.shiftBundles/quickTip, Element.shiftBundles/quickTip/quickCatalogId 저장. 이전 누락값 Shift 8묶음, 문구 자동.
+- packet 38 count 1/2 = 일반/Shift; packet 21 quick 요청 6줄 token/container/id/mouse/shift/backend. 서버가 저장된 클릭 매핑과 묶음 상한으로 실제 계산. 프로토콜 101.
+- API 상품 연결 독립 버튼은 현행 provider 권한 및 등록 identity를 다시 확인. 스크롤 카드는 session/bucket 검증 유지. BulkExchangePlan으로 에메랄드 결제/지급의 원자적 계획 작성.
+- 일반 거래창이나 기존 단일 에메랄드 교환은 이전 경로 사용.

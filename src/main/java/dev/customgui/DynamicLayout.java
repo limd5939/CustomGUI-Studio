@@ -96,6 +96,9 @@ final class DynamicLayout {
         a.personalLimit = a.globalLimit = 0;
         a.stockId = "";
         a.tradePage = 0;
+        a.directTrade = false;
+        a.quickTarget = "";
+        a.quickCatalogId = "";
         a.savedTradePage = 0;
         a.builtinTrade = true;
         a.nbt = "";
@@ -223,7 +226,7 @@ final class DynamicLayout {
         QuestSlots.refresh(l, preview);
         if (l.dynamicSnapshots != null) {
             if (!preview)
-                l.appliedDynamicSnapshots = Map.copyOf(l.dynamicSnapshots);
+                l.appliedDynamicSnapshots = AppliedRows.capture(l.dynamicSnapshots);
             l.dynamicSnapshots.clear();
         }
     }

@@ -264,7 +264,9 @@ public class Studio {
         boolean transparent, locked, buy, sell;
         int tradePage = 0, savedTradePage = 0;
         String tradeIconMode = "auto";
-        boolean builtinTrade = false;
+        boolean builtinTrade = false, directTrade = false;
+        String quickMode = "split", quickTarget = "", quickCatalogId = "", quickTip = "";
+        int shiftBundles = QuickTrade.DEFAULT_SHIFT;
         boolean showStock = false;
         int stockX = 2, stockY = - 10, stockScale = 100;
         String stockColor = "FFFFFF", stockUnlimited = "무제한";
@@ -272,6 +274,26 @@ public class Studio {
         String stockId = "";
         long buyPrice = 100, sellPrice = 50;
         String nbt = "", normalImage = "", hoverImage = "", pressedImage = "";
+    }
+
+    /** Resolve a custom button to its saved slot, independent of layer order. */
+    static Element quickTarget(Layout layout, Element button) {
+        if (!"button".equals(button.type) || button.quickTarget == null || button.quickTarget.isBlank()) return null;
+        int index=QuickTrade.uniqueIndex(layout.elements,e -> e!=null && "slot".equals(e.type)
+            && button.quickTarget.equals(e.mediaId));
+        if(index<0)return null;
+        Element slot=layout.elements.get(index);
+        if(slot.page<0 || slot.dynamicGenerated)return null;
+        for(Element marker:layout.elements)
+            if(marker!=null && "scroll".equals(marker.type) && DynamicLayout.template(layout,marker,marker.dynamicTemplate).contains(slot))return null;
+        return slot;
+    }
+
+    static boolean shopTemplate(Layout layout,Element e){
+        for(Element marker:layout.elements)
+            if(marker!=null&&"scroll".equals(marker.type)&&ShopCatalog.SOURCE.equals(marker.dynamicSource)
+                && DynamicLayout.template(layout,marker,marker.dynamicTemplate).contains(e))return true;
+        return false;
     }
 
     static class Folder {
@@ -284,6 +306,7 @@ public class Studio {
 
     // Persisted layout model; transient runtime state is not stored in JSON.
     static class Layout {
+        transient String editRevision = "missing";
         String apiDefaultSource = "";
         Map<String,String> variableDefaults = new LinkedHashMap<>();
         ArrayList<String> variablePersistent=new ArrayList<>();
@@ -312,8 +335,8 @@ public class Studio {
     }
 
     static void dirs() throws IOException {
-        for (String s : List.of("layouts", "textures", "backups", "imports", "exports", "fonts"))
-            Files.createDirectories(ROOT.resolve(s));
+        ClientWorkspace.prepare();
+        Files.createDirectories(ROOT.resolve("fonts")); // instance-wide installed font resource pack
     }
 
     static String safe(String s) {
@@ -323,7 +346,7 @@ public class Studio {
     }
 
     static Path file(String name) {
-        return ROOT.resolve("layouts").resolve(safe(name) + ".json");
+        return ClientWorkspace.root().resolve("layouts").resolve(safe(name) + ".json");
     }
 
     static class BackgroundStyle {
@@ -373,7 +396,7 @@ public class Studio {
         if (Files.exists(p)) {
             if (Files.readString(p).equals(json))
                 return;
-            Files.copy(p, ROOT.resolve("backups").resolve(name + "-" + System.currentTimeMillis() + ".json"));
+            Files.copy(p, ClientWorkspace.root().resolve("backups").resolve(name + "-" + System.currentTimeMillis() + ".json"));
         }
         Path t = Files.createTempFile(p.getParent(), "layout", ".tmp");
         Files.writeString(t, json);
@@ -387,6 +410,57 @@ public class Studio {
     @SubscribeEvent
     public static void commands(RegisterClientCommandsEvent e) {
         var root = Commands.literal("cgui");
+        root.then(Commands.literal("folder").executes(c -> {
+            try { net.minecraft.Util.getPlatform().openFile(ClientWorkspace.prepare().toFile()); return 1; }
+            catch (Exception ex) { c.getSource().sendFailure(Component.literal(ex.getMessage())); return 0; }
+        }));
+        for (String action : List.of("legacy", "localcopy", "draftcopy"))
+            root.then(Commands.literal(action).then(Commands.argument("source", StringArgumentType.word())
+                .then(Commands.argument("target", StringArgumentType.word()).executes(c -> {
+                    try {
+                        var mc = Minecraft.getInstance();
+                        if (mc.player == null || !mc.player.hasPermissions(2)) throw new IOException("관리자 권한 필요");
+                        String src = safe(StringArgumentType.getString(c, "source"));
+                        String target = safe(StringArgumentType.getString(c, "target"));
+                        dirs();
+                        if (Files.exists(file(target))) throw new IOException("현재 작업 공간에 같은 이름이 있습니다");
+                        Path scoped = ClientWorkspace.root();
+                        Path source = "legacy".equals(action) ? ROOT : scoped;
+                        Path json = source.resolve("draftcopy".equals(action) ? "drafts" : "layouts").resolve(src + ".json");
+                        final var connection = mc.getConnection();
+                        final var player = mc.player;
+                        player.displayClientMessage(Component.literal("GUI 복사 준비 중: " + src),false);
+                        Sync.IO.execute(() -> {
+                            try {
+                                if (!Files.isRegularFile(json) || Files.size(json) > HistoryStore.MAX_BYTES) throw new IOException("원본 GUI 없음 또는 크기 초과");
+                                var data = com.google.gson.JsonParser.parseString(Files.readString(json)).getAsJsonObject();
+                                data.remove("_cguiDraftRevision");
+                                data.remove("_cguiEditRevision");
+                                data.remove("dynamicToken");
+                                data.remove("dynamicSnapshots");
+                                Path payload = Sync.pack(source, src, Set.of(), false, data);
+                                var model = G.fromJson(Sync.unpack(scoped, target, payload, false), Layout.class);
+                                model.dynamicToken = "";
+                                model.dynamicSnapshots = new LinkedHashMap<>();
+                                mc.execute(() -> {
+                                    if (mc.getConnection() != connection || mc.player != player || !scoped.equals(ClientWorkspace.root())) return;
+                                    try {
+                                        if (Files.exists(file(target))) throw new IOException("현재 작업 공간에 같은 이름이 있습니다");
+                                        save(target, model);
+                                        var editor = new Editor(target, model, false);
+                                        editor.dirty = true;
+                                        editor.status = "로컬 GUI 복사본 · 저장 시 현재 작업 공간에 새로 등록";
+                                        mc.setScreen(editor);
+                                    } catch (Exception ex) { player.displayClientMessage(Component.literal("GUI 복사 실패: " + ex.getMessage()),false); }
+                                });
+                            } catch (Exception ex) {
+                                mc.execute(() -> { if (mc.getConnection() == connection && mc.player == player)
+                                    player.displayClientMessage(Component.literal("GUI 복사 실패: " + ex.getMessage()),false); });
+                            }
+                        });
+                        return 1;
+                    } catch (Exception ex) { c.getSource().sendFailure(Component.literal("GUI 복사 실패: " + ex.getMessage())); return 0; }
+                }))));
         root.then(Commands.literal("manage").executes(c -> {
             ClientSync.manage();
             return 1;
@@ -419,7 +493,7 @@ public class Studio {
     static Path texture(String name) {
         if (!name.matches("[\\p{L}\\p{N}_. -]{1,128}\\.(png|gif|mp4)") || name.contains(".."))
             throw new IllegalArgumentException("미디어 파일 이름 오류");
-        return ROOT.resolve("textures").resolve(name);
+        return ClientWorkspace.root().resolve("textures").resolve(name);
     }
 
     static List<String> refs(Element a) {
@@ -483,7 +557,7 @@ public class Studio {
                         throw new IOException("ZIP 크기 또는 파일 수 초과");
                     assets.put(f, b);
                 }
-        Path dest = ROOT.resolve("exports").resolve(n + ".zip"), tmp = Files.createTempFile(dest.getParent(), "export",
+        Path dest = ClientWorkspace.root().resolve("exports").resolve(n + ".zip"), tmp = Files.createTempFile(dest.getParent(), "export",
             ".tmp");
         try {
             try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(tmp), java.nio.charset.StandardCharsets.UTF_8)) {
@@ -504,8 +578,12 @@ public class Studio {
 
     static void importZip(String n) throws IOException {
         dirs();
-        try (InputStream source = Files.newInputStream(ROOT.resolve("imports").resolve(safe(n) + ".zip"))) {
-            importSharedZip(n, source, List.of());
+        try (InputStream source = Files.newInputStream(ClientWorkspace.root().resolve("imports").resolve(safe(n) + ".zip"))) {
+            String target = importSharedZip(n, source, List.of());
+            var editor = new Editor(target, load(target), false);
+            editor.dirty = true;
+            editor.status = "ZIP 복사본 · 저장 시 현재 작업 공간에 새로 등록";
+            Minecraft.getInstance().setScreen(editor);
         }
     }
 
@@ -532,6 +610,9 @@ public class Studio {
                 a.command = "";
             a.buy = false;
             a.sell = false;
+            a.directTrade = false;
+            a.quickTarget = "";
+            a.quickCatalogId = "";
             a.eventCommand = "";
             a.events = new ArrayList<>();
             a.clickEvents = new ArrayList<>();
@@ -2281,6 +2362,9 @@ public class Studio {
                     if (propSections.contains("거래")) {
                         propCheck("구매", e.buy, px, w, () -> e.buy = !e.buy);
                         propCheck("판매", e.sell, px, w, () -> e.sell = !e.sell);
+                        propAction("클릭: "+QuickTrade.label(e.directTrade,e.quickMode),px,w,() -> {
+                            Properties p=new Properties(this,e);p.tab=4;minecraft.setScreen(p);
+                        });
                         propField("구매가", "" + e.buyPrice, px, w, v -> {
                             long n = Long.parseLong(v);
                             if (n >= 0)
@@ -2360,6 +2444,7 @@ public class Studio {
         }
 
         final DynamicClient dynamicClient = new DynamicClient(this);
+        final QuickTradeClient quickTrade = new QuickTradeClient(this);
         int dynamicAge = 0, dynamicRefreshTicks = 0;
         String dynamicMessage = "";
         NoticeStyle activeNoticeStyle = new NoticeStyle();
@@ -2388,6 +2473,37 @@ public class Studio {
         int tipX, tipY;
         long tipSince;
 
+        String quickHint(Element a) {
+            if(!shopEnabled() || a.runtimeDisabled)return "";
+            ShopCatalog.Product product=null;
+            if(a.dynamicGenerated && a.conditionRow!=null && (a.dynamicSelectable || parent!=null) && dynamicClient.catalog(a))
+                product=dynamicClient.product(a);
+            else if(!a.dynamicGenerated&&a.directTrade&&"button".equals(a.type))
+                product=ShopCatalog.find(l.shopProducts,a.quickCatalogId);
+            if(product!=null){
+                String custom=product.quickTip();
+                if(!a.dynamicGenerated&&!QuickTrade.cleanTip(a.quickTip).isBlank())custom=a.quickTip;
+                if(a.dynamicGenerated&&custom.isBlank())custom=QuickTrade.cleanTip(a.quickTip);
+                if(!a.directTrade&&!product.directTrade()&&custom.isBlank())return "";
+                String mode=a.dynamicGenerated?product.quickMode():a.quickMode;
+                String hint=!a.directTrade&&!product.directTrade()?"클릭하여 거래":QuickTrade.hint(product.buys(),product.sells(),mode);
+                return QuickTrade.tooltip(custom,hint,product.quantity(),product.quickUnits(true),product.title(),
+                    product.buys()?Long.toString(product.cost(true)):"—",product.sells()?Long.toString(product.cost(false)):"—");
+            }
+            if(!a.dynamicGenerated && (a.directTrade||!QuickTrade.cleanTip(a.quickTip).isBlank()) && ("slot".equals(a.type)||"button".equals(a.type))){
+                Element target="slot".equals(a.type)?a:quickTarget(l,a);
+                if(target==null)return a.directTrade?"연결 상품 없음":"";
+                String custom=QuickTrade.cleanTip(a.quickTip);
+                if(custom.isBlank())custom=target.quickTip;
+                String hint=a.directTrade?QuickTrade.hint(target.buy,target.sell,a.quickMode):"클릭하여 거래창 열기";
+                String itemName=target.value;
+                try{itemName=stack(target).getHoverName().getString();}catch(Exception ignored){}
+                return QuickTrade.tooltip(custom,hint,target.quantity,QuickTrade.units(true,target.shiftBundles,target.maxUnits),itemName,
+                    target.buy?Long.toString(target.buyPrice):"—",target.sell?Long.toString(target.sellPrice):"—");
+            }
+            return "";
+        }
+
         void renderQuestHover(GuiGraphics g, int mx, int my) {
             Element a = questHover;
             if (a != previousTip) {
@@ -2400,9 +2516,12 @@ public class Studio {
                 TooltipRenderer.draw(this, g, a, mx, my, tipX, tipY, tipSince);
                 return;
             }
-            String[] lines = {
+            String hint=quickHint(a);
+            String[] lines = !hint.isBlank() ? (hint+(parent!=null?"\n미리보기 · 실제 거래 없음":"")).split("\n", -1) : new String[]{
                 a.questTitle, a.questDetail, a.questReward.isBlank() ? "" : "보상: " + a.questReward, parent != null ? "미리보기 · 실제 보상 없음" : "완료".equals(a.questStatus) ? "완료된 퀘스트" : a.dynamicSelectable ? "클릭하여 완료 확인 / 보상 수령" : "현재 사용할 수 없음"
             };
+            int maxLines=Math.max(1,Math.min(10,(height-18)/12));
+            if(lines.length>maxLines)lines=java.util.Arrays.copyOf(lines,maxLines);
             int cap = Math.max(1, Math.min(300, width - 24)), w = 90, h = 12;
             for (String line : lines)
                 if (line != null && !line.isBlank()) {
@@ -2673,6 +2792,7 @@ public class Studio {
             layerAutoScroll();
             if (preview && parent == null) {
                 dynamicClient.tick();
+                quickTrade.tick();
                 if (dynamicRefreshTicks > 0 && ++ dynamicAge >= dynamicRefreshTicks) {
                     dynamicAge = 0;
                     dynamicClient.request(false);
@@ -2690,13 +2810,15 @@ public class Studio {
                     }
                 }
             }
-            if (!preview && tradeRoot == null && ++ draftTicks % 600 == 0 && dirty) {
+            if (!preview && tradeRoot == null && ++ draftTicks % 600 == 0 && dirty && workspaceRoot.equals(ClientWorkspace.root())) {
                 try {
                     apply();
-                    Path d = ROOT.resolve("drafts");
+                    Path d = workspaceRoot.resolve("drafts");
                     Files.createDirectories(d);
                     Path t = Files.createTempFile(d, "draft", ".tmp");
-                    Files.writeString(t, G.toJson(l));
+                    var draft = G.toJsonTree(l).getAsJsonObject();
+                    draft.addProperty("_cguiDraftRevision", l.editRevision);
+                    Files.writeString(t, draft.toString());
                     Files.move(t, d.resolve(safe(name) + ".json"), StandardCopyOption.REPLACE_EXISTING);
                     status = "임시 저장 완료";
                 } catch (Exception e) {
@@ -2912,6 +3034,7 @@ public class Studio {
                 Element c = G.fromJson(G.toJson(a), Element.class);
                 c.mediaId = ids.get(a.mediaId);
                 c.mediaTarget = remapTargets(c.mediaTarget, ids);
+                if(c.quickTarget!=null)c.quickTarget=ids.getOrDefault(c.quickTarget,c.quickTarget);
                 TimelineMotion.remap(c.timeline, ids);
                 ClickSequences.remap(c,ids);
                 ClickSequences.pageChanged(c,old,currentPage,false);
@@ -2977,6 +3100,7 @@ public class Studio {
                     a.layerGroup = groupIds.computeIfAbsent(a.layerGroup, k -> UUID.randomUUID().toString());
                 a.mediaId = ids.get(a.mediaId);
                 a.mediaTarget = remapTargets(a.mediaTarget, ids);
+                if(a.quickTarget!=null)a.quickTarget=ids.getOrDefault(a.quickTarget,a.quickTarget);
                 TimelineMotion.remap(a.timeline, ids);
                 ClickSequences.remap(a,ids);
                 ResponsiveLayout.remap(a.anchor,ids);
@@ -2996,7 +3120,7 @@ public class Studio {
         void recoverDraft() {
             if (tradeRoot != null)
                 return;
-            Path p = ROOT.resolve("drafts").resolve(safe(name) + ".json");
+            Path p = ClientWorkspace.root().resolve("drafts").resolve(safe(name) + ".json");
             if (!Files.isRegularFile(p)) {
                 status = "임시 저장본 없음";
                 return;
@@ -3004,7 +3128,10 @@ public class Studio {
             minecraft.setScreen(new StudioConfirm(ok -> {
                 if (ok)
                     try {
-                        Layout a = G.fromJson(Files.readString(p), Layout.class);
+                        var json = com.google.gson.JsonParser.parseString(Files.readString(p)).getAsJsonObject();
+                        if (!json.has("_cguiDraftRevision") || !Objects.equals(l.editRevision, json.get("_cguiDraftRevision").getAsString()))
+                            throw new IOException("서버 버전이 다른 임시 저장본 · /cgui draftcopy 로 새 이름에 복사");
+                        Layout a = G.fromJson(json, Layout.class);
                         if (a == null || a.elements == null || a.pages < 1 || a.pages > 100 || a.elements.size() > 500)
                             throw new IOException();
                         checkpoint();
@@ -3028,7 +3155,7 @@ public class Studio {
                         currentPage = Math.min(currentPage, l.pages);
                         select(null);
                     } catch (Exception e) {
-                        status = "복구 실패";
+                        status = "복구 실패: " + e.getMessage();
                     }
                 minecraft.setScreen(this);
             }, Component.literal("임시 저장 복구"), Component.literal("현재 편집 내용을 임시 저장본으로 교체할까요?\n복구 후 Ctrl+Z로 이전 작업을 되돌릴 수 있습니다."), "임시 저장 복구", "현재 작업 유지"));
@@ -3046,6 +3173,8 @@ public class Studio {
         }
 
         final String name;
+        final java.nio.file.Path workspaceRoot;
+        final String workspaceLabel;
         final Layout l;
         final GuiVariables.Bank variables;
         InlineInput inlineInput;
@@ -3075,6 +3204,8 @@ public class Studio {
         Editor(String n, Layout l, boolean p, boolean migrate) {
             super(Component.literal(n));
             name = n;
+            workspaceRoot = ClientWorkspace.root();
+            workspaceLabel = Minecraft.getInstance().getSingleplayerServer() != null ? "개인 월드" : "서버 공동 작업";
             this.l = l;
             variables=new GuiVariables.Bank(l.variableDefaults);
             preview = p;
@@ -3382,12 +3513,24 @@ public class Studio {
         }
         void persistChecked(Runnable after){
             try {
+                if (ClientSync.publishing.get()) throw new IOException("서버 저장 진행 중");
+                if (!workspaceRoot.equals(ClientWorkspace.root())) throw new IOException("작업 공간이 변경되었습니다. GUI를 다시 열어주세요.");
                 save(name,l);
                 dirty=false;
-                ClientSync.publish(name);
-                status="로컬 저장 / 서버 결과는 채팅 확인";
-                if(after!=null)after.run();
-            }catch(Exception e){status=e.getMessage();}
+                ClientSync.publish(name, l.editRevision, (ok, value) -> {
+                    if (ok) {
+                        l.editRevision = value;
+                        status = "공유 원본 저장 완료";
+                        if(after!=null && Minecraft.getInstance().screen == this && !dirty)after.run();
+                    } else {
+                        status = "서버 저장 실패 · 로컬 파일 유지: " + value;
+                        dirty = true;
+                        var player = Minecraft.getInstance().player;
+                        if (player != null) player.displayClientMessage(Component.literal(status),false);
+                    }
+                });
+                status="로컬 저장 완료 · 공유 원본 서버 저장 중";
+            }catch(Exception e){status=e.getMessage();dirty=true;}
         }
 
         boolean dirty, cleanView, workspace = !prefs.background.equals("game");
@@ -4012,6 +4155,7 @@ public class Studio {
                 b.layerGroup = ids.get(a.layerGroup);
                 b.layerGroupName = folder(b.layerGroup).name;
                 b.mediaId = media.get(a.mediaId);
+                if(b.quickTarget!=null)b.quickTarget=media.getOrDefault(b.quickTarget,b.quickTarget);
                 b.mediaTarget = remapTargets(a.mediaTarget, media);
                 TimelineMotion.remap(b.timeline,media);
                 ClickSequences.remap(b,media);
@@ -4970,7 +5114,7 @@ public class Studio {
                     openDynamic(v, this);
                 }), new MenuEntry("상점 상품 관리", "slot", "", () -> openAddonCenter(true)), entry("경제 방식 변경", "slot", "", "경제"));
                 default -> List.of(new MenuEntry("단축키 안내", "keyboard", "", () -> minecraft.setScreen(new ShortcutHelp(this))),
-                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 0.9.9.8", "",
+                    new MenuEntry("스크롤 사용 / 관리", "scroll", "", this::openScrollTools), new MenuEntry("버전 1.0.0", "",
                     "", null));
             };
             if (!shopEnabled())
@@ -5722,9 +5866,8 @@ public class Studio {
             final double fadeOpacity = ("text".equals(a.type) || "button".equals(a.type)
                 || "image".equals(a.type) && !a.value.endsWith(".mp4")) ? motion.opacity() : 1;
             String bound = boundValue(a);
-            if (preview && hoverAllowed && (a.tooltipDesign != null || QuestSlots.is(a)) && rotatedHit(a, lx,
-                ly, x, y, a.w, a.h)) {
-                questHover = (a.tooltipDesign != null || QuestSlots.is(a)) ? a : null;
+            if (preview && hoverAllowed && rotatedHit(a,lx,ly,x,y,a.w,a.h) && (a.tooltipDesign != null || QuestSlots.is(a) || !quickHint(a).isBlank())) {
+                questHover = a;
                 tipX = (int) Math.round(bx() + (centerX + motion.dx() - a.w * motion.scale() / 2) * scale());
                 tipY = (int) Math.round(by() + (centerY + motion.dy() + a.h * motion.scale() / 2) * scale());
             }
@@ -6179,8 +6322,9 @@ public class Studio {
                     g.drawString(font, "값 / PNG / 아이템 ID", panelX() + 4, 54, 0xffffff);
                     g.drawString(font, "플레이어 명령어", panelX() + 4, 94, 0xffffff);
                 }
-                g.drawString(font, (tradeRoot != null ? (templateId == - 1 ? "상점 공용 거래창" : "상품 전용 거래창") : "페이지 " + currentPage + "/" + l.pages) + " · 선택 " + group.size() + "  " + status,
-                    wideDock() ? pageBarX() : 104, wideDock() ? height - 37 : height - 12, 0xffffff);
+                int statusX = wideDock() ? pageBarX() : 104;
+                g.drawString(font, font.plainSubstrByWidth(workspaceLabel + " · " + (tradeRoot != null ? (templateId == - 1 ? "상점 공용 거래창" : "상품 전용 거래창") : "페이지 " + currentPage + "/" + l.pages) + " · 선택 " + group.size() + "  " + status, Math.max(1,width-statusX-6)),
+                    statusX, wideDock() ? height - 37 : height - 12, 0xffffff);
                 if (wideDock()) {
                     if (!prefs.dockHidden) {
                         int px = panelX();
@@ -6238,14 +6382,14 @@ public class Studio {
             }
         }
 
-        boolean previewAction(Element a, double lx, double ly, int ax, int ay, List<Element> frameElements) {
+        boolean previewAction(Element a, double lx, double ly, int ax, int ay, List<Element> frameElements, int button) {
             var dimensions=responsiveRuntime.size(a);
             int w=a.w,h=a.h;
-            try{a.w=dimensions.w();a.h=dimensions.h();return previewSizedAction(a,lx,ly,ax,ay,frameElements);}
+            try{a.w=dimensions.w();a.h=dimensions.h();return previewSizedAction(a,lx,ly,ax,ay,frameElements,button);}
             finally{a.w=w;a.h=h;}
         }
 
-        boolean previewSizedAction(Element a, double lx, double ly, int ax, int ay, List<Element> frameElements) {
+        boolean previewSizedAction(Element a, double lx, double ly, int ax, int ay, List<Element> frameElements,int button) {
             var motion = motionRuntime.click(a);
             if (motion == null) return false;
             double[] inverse=motion.inverse(lx,ly,ax+a.w/2.0,ay+a.h/2.0);
@@ -6256,6 +6400,16 @@ public class Studio {
                 return false;
             if (a.runtimeDisabled)
                 return true;
+            if(!a.dynamicGenerated && a.directTrade && ("slot".equals(a.type)||"button".equals(a.type))){
+                if(shopEnabled())quickTrade.clickElement(a,button);
+                else dynamicNotice("error","상점 기능 비활성화","","");
+                return true;
+            }
+            // Right click must never trigger ordinary actions, sliders or commands.
+            if(button==1){
+                if(a.dynamicGenerated){dynamicClient.click(a,button);return true;}
+                return !("text".equals(a.type)||"image".equals(a.type));
+            }
             if(a.inputControl!=null&&!a.dynamicGenerated){FormInputRuntime.click(this,a);return true;}
             boolean timelineFired=motionRuntime.timeline.click(a,motionTime());
             if(ClickSequences.configured(a)){ClickSequences.click(this,a);return true;}
@@ -6278,13 +6432,13 @@ public class Studio {
                 else if ("완료".equals(a.questStatus))
                     dynamicNotice("이미 완료한 퀘스트");
                 else if (a.dynamicSelectable)
-                    dynamicClient.click(a);
+                    dynamicClient.click(a,button);
                 else
                     dynamicNotice("연결된 퀘스트 없음 또는 권한 확인 필요");
                 return true;
             }
             if (a.dynamicGenerated) {
-                dynamicClient.click(a);
+                dynamicClient.click(a,button);
                 return true;
             }
             if (a.type.equals("slider")) {
@@ -6309,7 +6463,8 @@ public class Studio {
                 return true;
             }
             if (shopEnabled() && a.type.equals("slot") && (a.buy || a.sell)) {
-                minecraft.setScreen(new Trade(this, a));
+                if(quickTrade.busy())return true;
+                minecraft.setScreen(new Trade(this,a));
                 return true;
             }
             if (a.type.equals("slot"))
@@ -6323,7 +6478,8 @@ public class Studio {
             return true;
         }
 
-        boolean previewClick(double x, double y) {
+        boolean previewClick(double x, double y,int button) {
+            if(button==1 && scrollScene.isDragging())return true;
             VisibilityRuntime.refresh(l,variables.values());
             prepareResponsive();
             double lx = (x - bx()) / scale(), ly = (y - by()) / scale();
@@ -6336,19 +6492,19 @@ public class Studio {
                     continue;
                 if (!block.scroll()) {
                     var shift=responsiveRuntime.shift(a);
-                    if (previewAction(a, lx, ly, a.x+shift.x(), a.y+shift.y(), frameElements))
+                    if (previewAction(a, lx, ly, a.x+shift.x(), a.y+shift.y(), frameElements,button))
                         return true;
                     continue;
                 }
                 var r = scrollScene.region(block);
                 if (!r.outer.contains(lx, ly))
                     continue;
-                if (a.runtimeDisabled || scrollScene.pressBar(r, lx, ly))
+                if (a.runtimeDisabled || (button==0 ? scrollScene.pressBar(r,lx,ly) : r.barAt(lx,ly)!=null))
                     return true;
                 if (r.hitClip(lx, ly))
                     for (int j = block.children.size() - 1; j >= 0; j--) {
                         Element e = block.children.get(j);
-                        if (r.draws(e) && previewAction(e, lx, ly, r.x(e), r.y(e), frameElements))
+                        if (r.draws(e) && previewAction(e, lx, ly, r.x(e), r.y(e), frameElements,button))
                             return true;
                     }
                 return true;
@@ -6401,9 +6557,9 @@ public class Studio {
                 return true;
             }
             if (b == 2 && runtimeView.begin(b)) return true;
-            if (b != 0) return false;
-            if (previewClick(x, y)) return true;
-            return runtimeView.config.blankDrag && runtimeView.begin(b);
+            if (b != 0 && b != 1) return false;
+            if (previewClick(x,y,b)) return true;
+            return b==0 && runtimeView.config.blankDrag && runtimeView.begin(b);
         }
 
         public boolean clickUi(double x, double y, int b) {
@@ -6512,7 +6668,7 @@ public class Studio {
             if (b != 0 && b != 1)
                 return false;
             if (preview)
-                return b == 0 && previewClick(x, y);
+                return (b==0||b==1) && previewClick(x,y,b);
             if (!preview && !cleanView && (x < (wideDock() ? toolSize() + 8 : 100) || x >= panelX() || y < 28 || (wideDock() && y >= height - 40)))
                 return false;
             var hits = new ArrayList<>(l.elements);
@@ -7769,18 +7925,20 @@ public class Studio {
             status = "목록 준비 중";
             offset = 0;
             chosen = "";
+            final Path workspace = ClientWorkspace.root();
+            final Path folder = workspace.resolve("textures");
             java.util.concurrent.CompletableFuture.supplyAsync(() -> {
                 try {
-                    dirs();
-                    try (var stream = Files.list(ROOT.resolve("textures"))) {
-                        return AssetNames.visible(ROOT.resolve("textures"), stream.filter(Files::isRegularFile).map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".png")
+                    Files.createDirectories(folder);
+                    try (var stream = Files.list(folder)) {
+                        return AssetNames.visible(folder, stream.filter(Files::isRegularFile).map(p -> p.getFileName().toString()).filter(n -> n.endsWith(".png")
                             || n.endsWith(".gif") || n.endsWith(".mp4")).sorted().toList());
                     }
                 } catch (Exception e) {
                     throw new java.util.concurrent.CompletionException(e);
                 }
             }, MediaCache.IO).whenComplete((result, error) -> Minecraft.getInstance().execute(() -> {
-                if (generation != scanGeneration)
+                if (generation != scanGeneration || !workspace.equals(ClientWorkspace.root()))
                     return;
                 if (error != null) {
                     status = error.toString();
@@ -7809,7 +7967,7 @@ public class Studio {
             addRenderableWidget(new StudioButton("폴더 열기", width - 140, 25, 70, 20, () -> {
                 try {
                     dirs();
-                    net.minecraft.Util.getPlatform().openFile(ROOT.resolve("textures").toFile());
+                    net.minecraft.Util.getPlatform().openFile(ClientWorkspace.root().resolve("textures").toFile());
                 } catch (Exception e) {
                     status = e.toString();
                 }
@@ -9573,7 +9731,7 @@ public class Studio {
         public void tick() {
             super.tick();
             if (shownShop != owner.shopEnabled()) {
-                if (shownShop && (tab == 3 || tab == 4 || tab == 5))
+                if (shownShop && (tab == 3 || tab == 4 || tab == 5 || tab == 23))
                     tab = 0;
                 else
                     collect();
@@ -9637,7 +9795,11 @@ public class Studio {
                 ids[ids.length - 1] = 22;
                 names[names.length - 1] = "연출";
             }
-            if ((tab == 3 || tab == 4 || tab == 5) && !owner.shopEnabled())
+            if(button && owner.shopEnabled() && owner.tradeRoot==null){
+                ids=java.util.Arrays.copyOf(ids,ids.length+1);names=java.util.Arrays.copyOf(names,names.length+1);
+                ids[ids.length-1]=23;names[names.length-1]="거래";
+            }
+            if ((tab == 3 || tab == 4 || tab == 5 || tab == 23) && !owner.shopEnabled())
                 tab = 0;
             for (int i = 0; i < ids.length; i++) {
                 int k = ids[i];
@@ -9669,6 +9831,23 @@ public class Studio {
                 if (!ScrollScene.isScroll(a))
                     field("각도", "" + draft.rotation, x, t + 128, half);
                 btn("잠금: " + (draft.locked ? "ON" : "OFF"), x + half + 6, t + 138, half, () -> toggle(() -> draft.locked = !draft.locked));
+            } else if (tab == 23) {
+                if(shopTemplate(owner.l,a)){
+                    btn("현재 스크롤 상품 자동 연결",x,t,w,()->{ status="API > 상점 상품 관리에서 상품별 거래 방식을 설정하세요."; });
+                    btn("툴팁 문구",x,t+25,w,()->openQuickSettings(false));
+                    status="반복 카드: 각 행의 API 상품 설정을 사용합니다.";
+                }else{
+                btn("상품 연결: " + buttonProductLabel(), x,t,w,this::chooseQuickProduct);
+                choice("클릭: "+(draft.directTrade?QuickTrade.label(true,draft.quickMode):"일반 버튼"),x,t+25,w,
+                    List.of("일반 버튼","좌클릭 즉시 구매","좌클릭 즉시 판매","좌클릭 구매 / 우클릭 판매"),
+                    QuickTrade.index(draft.directTrade,draft.quickMode),this::setQuickMode);
+                btn("상품 연결 해제",x,t+50,w,() -> toggle(() -> {draft.quickTarget="";draft.quickCatalogId="";draft.directTrade=false;}));
+                btn("툴팁 문구 (Shift 수량은 상품 설정)",x,t+75,w,()->openQuickSettings(false));
+                Element target=quickTarget(owner.l,draft);
+                var product=ShopCatalog.find(owner.l.shopProducts,draft.quickCatalogId);
+                status=product!=null?product.quantity()+"개 · "+QuickTrade.hint(product.buys(),product.sells(),draft.quickMode):
+                    target==null?"API 상품 또는 슬롯을 연결하세요.":target.quantity+"개 · "+QuickTrade.hint(target.buy,target.sell,draft.quickMode);
+                }
             } else if (tab == 20) {
                 if (a.type.equals("inventory")) {
                     int mode = PlayerInventoryLayout.MODES.indexOf(PlayerInventoryLayout.mode(draft.inventoryMode));
@@ -9958,6 +10137,9 @@ public class Studio {
                     draft.stockColor = "FFFFFF";
                     draft.stockUnlimited = "무제한";
                 }));
+            } else if (tab == 4 && shopTemplate(owner.l,a)) {
+                btn("툴팁 문구",x,t,w,()->openQuickSettings(false));
+                status="반복 카드: API 상품 관리의 거래 방식과 Shift 묶음을 사용합니다.";
             } else if (tab == 4 && owner.tradeRoot != null) {
                 btn("아이콘: " + (draft.tradeIconMode.equals("auto") ? "상품 자동 연동" : "고정 아이템"), x, t, w, () -> toggle(() -> draft.tradeIconMode = draft.tradeIconMode.equals("auto") ? "fixed" : "auto"));
                 status = "PNG는 이미지 요소로 추가하세요";
@@ -9982,9 +10164,12 @@ public class Studio {
                     draft.builtinTrade = true;
                     commit();
                 });
-                btn("전용 디자인 삭제", x, t + 96, w, () -> removeTemplate(false));
-                btn("전용 디자인 초기화", x, t + 120, w, () -> removeTemplate(true));
-                btn("목록 재고 표시: " + (draft.showStock ? "ON" : "OFF"), x, t + 72, w, () -> toggle(() -> draft.showStock = !draft.showStock));
+                btn("전용 디자인 삭제", x, t + 96, half, () -> removeTemplate(false));
+                btn("전용 디자인 초기화", x+half+6, t + 96, half, () -> removeTemplate(true));
+                choice("클릭: "+QuickTrade.label(draft.directTrade,draft.quickMode),x,t+120,w,
+                    QuickTrade.LABELS,QuickTrade.index(draft.directTrade,draft.quickMode),this::setQuickMode);
+                btn("재고 표시: " + (draft.showStock ? "ON" : "OFF"), x, t + 72, half, () -> toggle(() -> draft.showStock = !draft.showStock));
+                btn("Shift / 툴팁",x+half+6,t+72,half,()->openQuickSettings(!shopTemplate(owner.l,a)));
             } else {
                 field("구매가", "" + draft.buyPrice, x, t, half);
                 field("판매가", "" + draft.sellPrice, x + half + 6, t, half);
@@ -10001,6 +10186,54 @@ public class Studio {
             }
             btn("취소", x, y + 228, half, this::onClose);
             btn("적용 / 저장", x + half + 6, y + 228, half, this::commit);
+        }
+
+        void openQuickSettings(boolean editShift){
+            if(!collect())return;
+            minecraft.setScreen(new QuickTradeSettingsScreen(this,draft.shiftBundles,draft.quickTip,editShift,
+                (units,tip)->{draft.shiftBundles=units;draft.quickTip=tip;}));
+        }
+
+        void setQuickMode(int i){
+            draft.directTrade=i!=0;
+            draft.quickMode=QuickTrade.directMode(QuickTrade.MODES.get(i));
+        }
+
+        String buttonProductLabel(){
+            var product=ShopCatalog.find(owner.l.shopProducts,draft.quickCatalogId);
+            if(product!=null)return font.plainSubstrByWidth("API · "+product.title(),Math.max(30,fw()-80));
+            Element slot=quickTarget(owner.l,draft);
+            return slot==null?"미연결":font.plainSubstrByWidth(slot.layerName.isBlank()?slot.value:slot.layerName,Math.max(30,fw()-80));
+        }
+
+        void chooseQuickProduct(){
+            if(!collect())return;
+            var slots=new ArrayList<Element>();
+            for(Element candidate:owner.l.elements){
+                if(candidate==null || !"slot".equals(candidate.type) || candidate.page<0 || !(candidate.buy||candidate.sell)
+                    || candidate.mediaId==null || candidate.mediaId.isBlank())continue;
+                Element probe=new Element();probe.type="button";probe.quickTarget=candidate.mediaId;
+                if(quickTarget(owner.l,probe)==candidate)slots.add(candidate);
+            }
+            var products=ShopCatalog.sanitize(owner.l.shopProducts);
+            if(slots.isEmpty()&&products.isEmpty()){status="API 상품 관리 또는 상품 슬롯에서 상품을 등록하세요.";return;}
+            var labels=new ArrayList<String>();
+            for(var p:products)labels.add("API · "+p.title()+" ×"+p.quantity());
+            for(var e:slots)labels.add("슬롯 · "+(e.layerName.isBlank()?e.value:e.layerName)+" · "+e.quantity+"개 · P"+e.page);
+            var selected=ShopCatalog.find(owner.l.shopProducts,draft.quickCatalogId);
+            int chosen=selected!=null?products.indexOf(selected):slots.indexOf(quickTarget(owner.l,draft));
+            if(selected==null&&chosen>=0)chosen+=products.size();
+            minecraft.setScreen(new ChoiceMenu(this,"연결할 상품 (API / 슬롯)",labels,chosen,i -> {
+                boolean buys,sells;
+                if(i<products.size()){
+                    var p=products.get(i);draft.quickCatalogId=p.id();draft.quickTarget="";buys=p.buys();sells=p.sells();
+                }else{
+                    var e=slots.get(i-products.size());draft.quickTarget=e.mediaId;draft.quickCatalogId="";buys=e.buy;sells=e.sell;
+                }
+                if(!draft.directTrade||"거래 비활성".equals(QuickTrade.hint(buys,sells,draft.quickMode))){
+                    draft.directTrade=true;draft.quickMode=buys?"buy":"sell";
+                }
+            }));
         }
 
         List<Element> choices() {
@@ -10077,13 +10310,24 @@ public class Studio {
         }
 
         void commit() {
-            if ((tab == 3 || tab == 4 || tab == 5) && !owner.shopEnabled()) {
+            if ((tab == 3 || tab == 4 || tab == 5 || tab == 23) && !owner.shopEnabled()) {
                 tab = 0;
                 rebuildWidgets();
                 return;
             }
             if (!collect())
                 return;
+            if((tab==23||tab==4)&&shopTemplate(owner.l,a)){
+                draft.quickTarget="";draft.quickCatalogId="";draft.directTrade=false;
+            }
+            if(tab==23 && draft.directTrade){
+                Element target=quickTarget(owner.l,draft);
+                var product=ShopCatalog.find(owner.l.shopProducts,draft.quickCatalogId);
+                if((target==null&&product==null)||QuickTrade.hint(product!=null?product.buys():target.buy,product!=null?product.sells():target.sell,draft.quickMode).equals("거래 비활성")){
+                    status="상품 연결 및 구매 / 판매 설정을 확인하세요.";
+                    return;
+                }
+            }
             owner.checkpoint();
             PlayerElements.copySettings(draft, a);
             a.textGradientEnd = draft.textGradientEnd;
@@ -10184,6 +10428,12 @@ public class Studio {
             a.savedTradePage = draft.savedTradePage;
             a.tradeIconMode = draft.tradeIconMode;
             a.builtinTrade = draft.builtinTrade;
+            a.directTrade = draft.directTrade;
+            a.quickMode = QuickTrade.directMode(draft.quickMode);
+            a.quickTarget = java.util.Objects.toString(draft.quickTarget,"");
+            a.quickCatalogId = java.util.Objects.toString(draft.quickCatalogId,"");
+            a.quickTip=QuickTrade.cleanTip(draft.quickTip);
+            a.shiftBundles=QuickTrade.shiftBundles(draft.shiftBundles);
             a.showStock = draft.showStock;
             a.stockX = draft.stockX;
             a.stockY = draft.stockY;

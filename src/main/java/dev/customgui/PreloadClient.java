@@ -10,13 +10,34 @@ import net.minecraftforge.fml.common.Mod;
 
 @Mod.EventBusSubscriber(modid = "customgui", value = Dist.CLIENT)
 public final class PreloadClient {
-    static Object connection;
     static int ticks;
     static boolean started;
     static int attempts;
-    static volatile boolean received;
-    static volatile boolean failed;
-    static Sync.Transfer incoming;
+    private static final class Session {
+        final Object connection;
+        final Path workspace;
+        volatile boolean received;
+        boolean failed;
+        Sync.Transfer incoming;
+        Session(Object connection) { this.connection = connection; this.workspace = connection == null ? null : ClientWorkspace.root(); }
+        void close() {
+            if (incoming != null) incoming.close();
+            incoming = null;
+        }
+    }
+    private static volatile Session session = new Session(null);
+
+    private static Session observe(Object current) {
+        Session old = session;
+        if (old.connection != current) {
+            session = new Session(current);
+            ticks = 0;
+            started = false;
+            attempts = 0;
+            disk.execute(old::close);
+        }
+        return session;
+    }
     static final ExecutorService disk = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "CustomGUI preload disk");
         t.setDaemon(true);
@@ -47,20 +68,8 @@ public final class PreloadClient {
             return;
         var mc = Minecraft.getInstance();
         Object c = mc.getConnection();
-        if (c != connection) {
-            connection = c;
-            ticks = 0;
-            started = false;
-            attempts = 0;
-            received = false;
-            failed = false;
-            disk.execute(() -> {
-                if (incoming != null)
-                    incoming.close();
-                incoming = null;
-            });
-        }
-        if (c == null || mc.player == null || received || ++ ticks < 100)
+        Session current = observe(c);
+        if (c == null || mc.player == null || current.received || ++ ticks < 100)
             return;
         if (started && ticks < 600)
             return;
@@ -70,15 +79,15 @@ public final class PreloadClient {
         started = true;
         attempts++;
         if (!allowed()) {
-            received = true;
+            current.received = true;
             Sync.LOG.info("[CustomGUI] Preload disabled by client");
             return;
         }
         Sync.IO.execute(() -> {
             try {
-                byte[] list = Sync.encode(Sync.inventory(Studio.ROOT));
+                byte[] list = Sync.encode(Sync.inventory(current.workspace));
                 mc.execute(() -> {
-                    if (mc.getConnection() == c) {
+                    if (mc.getConnection() == c && session == current) {
                         try {
                             Sync.LOG.info("[CustomGUI] Sending preload request");
                             Sync.NET.sendToServer(new Sync.Packet(18, "preload", 0, 0, list));
@@ -93,50 +102,52 @@ public final class PreloadClient {
         });
     }
 
-    static void notice(String text) {
+    static void notice(Session owner, String text) {
         var mc = Minecraft.getInstance();
         mc.execute(() -> {
-            if (ClientSync.showProgress())
+            if (session == owner && mc.getConnection() == owner.connection && ClientSync.showProgress())
                 mc.player.displayClientMessage(net.minecraft.network.chat.Component.literal(text), true);
         });
     }
 
     static void receive(Sync.Packet p) {
-        received = true;
+        Session owner = observe(Minecraft.getInstance().getConnection());
+        owner.received = true;
         disk.execute(() -> {
+            if (session != owner) { owner.close(); return; }
             try {
                 if (p.kind() == 20) {
-                    if (incoming != null)
-                        incoming.close();
-                    incoming = null;
-                    notice(failed || p.index() > 0 ? "사전 다운로드 일부 실패 - latest.log 확인" : "사전 다운로드 확인 완료");
+                    if (owner.incoming != null)
+                        owner.incoming.close();
+                    owner.incoming = null;
+                    notice(owner, owner.failed || p.index() > 0 ? "사전 다운로드 일부 실패 - latest.log 확인" : "사전 다운로드 확인 완료");
                     return;
                 }
                 if (p.index() == 0) {
-                    if (incoming != null)
-                        incoming.close();
-                    incoming = new Sync.Transfer(p);
+                    if (owner.incoming != null)
+                        owner.incoming.close();
+                    owner.incoming = new Sync.Transfer(p);
                     Sync.LOG.info("[CustomGUI] Preload receiving {}", p.name());
-                    notice("사전 다운로드 시작: " + p.name());
+                    notice(owner, "사전 다운로드 시작: " + p.name());
                 }
-                if (incoming == null)
+                if (owner.incoming == null)
                     return;
-                boolean complete = incoming.add(p);
+                boolean complete = owner.incoming.add(p);
                 if (p.index() % 80 == 0)
-                    notice("사전 다운로드: " + ((p.index() + 1) * 100 / p.count()) + "%");
+                    notice(owner, "사전 다운로드: " + ((p.index() + 1) * 100 / p.count()) + "%");
                 if (complete) {
-                    Path payload = incoming.path;
-                    incoming = null;
-                    Sync.unpack(Studio.ROOT, p.name(), payload, false);
+                    Path payload = owner.incoming.path;
+                    owner.incoming = null;
+                    Sync.unpack(owner.workspace, p.name(), payload, false);
                     Sync.LOG.info("[CustomGUI] Preload cached {}", p.name());
                 }
             } catch (Exception e) {
-                failed = true;
+                owner.failed = true;
                 Sync.LOG.warn("[CustomGUI] Preload receive failed", e);
-                notice("사전 다운로드 실패 - latest.log 확인");
-                if (incoming != null)
-                    incoming.close();
-                incoming = null;
+                notice(owner, "사전 다운로드 실패 - latest.log 확인");
+                if (owner.incoming != null)
+                    owner.incoming.close();
+                owner.incoming = null;
             }
         });
     }

@@ -33,9 +33,12 @@ final class DynamicClient {
 
     void tick() {
         if (pending != null && !owner.scrollScene.isDragging()) {
-            owner.l.dynamicSnapshots = pending;
+            var nextSnapshot=pending;
             pending = null;
-            owner.reloadDynamic(false);
+            if(!Objects.equals(owner.l.appliedDynamicSnapshots,nextSnapshot)){
+                owner.l.dynamicSnapshots = nextSnapshot;
+                owner.reloadDynamic(false);
+            }
         }
         if (manualPending && System.nanoTime() - lastRequest > 5_000_000_000L)
             manualPending = false;
@@ -64,28 +67,42 @@ final class DynamicClient {
     }
 
     DynamicListApi.Row row(String container, String id) {
-        var snapshot = owner.l.dynamicSnapshots.get(container);
-        return snapshot == null ? null : snapshot.rows().stream().filter(r -> r.id().equals(id)).findFirst().orElse(null);
+        return AppliedRows.find(owner.l.appliedDynamicSnapshots,container,id);
     }
 
-    void click(Studio.Element a) {
-        if (a.dynamicRowId.isBlank()) return;
-        boolean catalog = owner.l.elements.stream().anyMatch(v -> ShopCatalog.SOURCE.equals(v.dynamicSource)
+    boolean catalog(Studio.Element a) {
+        return owner.l.elements.stream().anyMatch(v -> ShopCatalog.SOURCE.equals(v.dynamicSource)
             && "scroll".equals(v.type) && DynamicLayout.key(v).equals(a.dynamicContainer));
-        if (catalog && (a.dynamicSelectable || owner.parent != null) && AddonClient.shop()) {
-            var product = ShopCatalog.sanitize(owner.l.shopProducts).stream()
-                .filter(p -> p.id().equals(a.dynamicRowId) && p.money()).findFirst().orElse(null);
-            if (product != null) {
-                Minecraft.getInstance().setScreen(new Studio.Trade(owner, product, a.dynamicContainer));
+    }
+
+    ShopCatalog.Product product(Studio.Element a) {
+        if (!a.dynamicGenerated || a.dynamicRowId.isBlank() || !catalog(a)) return null;
+        return ShopCatalog.find(owner.l.shopProducts,a.dynamicRowId);
+    }
+
+    boolean claimClick() {
+        long now=System.nanoTime();
+        if(lastClick!=0 && now-lastClick<400_000_000L) return false;
+        lastClick=now;
+        return true;
+    }
+
+    void click(Studio.Element a,int button) {
+        if (a.dynamicRowId.isBlank() || owner.quickTrade.busy()) return;
+        var product=product(a);
+        if(product!=null) {
+            if (!AddonClient.shop()) return;
+            if(product.directTrade()) {
+                if(a.dynamicSelectable || owner.parent!=null)owner.quickTrade.clickCatalog(a,product,button);
+                return;
+            }
+            if(button!=0)return;
+            if(product.money() && (a.dynamicSelectable || owner.parent!=null)) {
+                Minecraft.getInstance().setScreen(new Studio.Trade(owner,product,a.dynamicContainer));
                 return;
             }
         }
-        if (!a.dynamicSelectable)
-            return;
-        long now = System.nanoTime();
-        if (lastClick != 0 && now - lastClick < 300_000_000L)
-            return;
-        lastClick = now;
+        if (button!=0 || !a.dynamicSelectable || !claimClick()) return;
         if (owner.parent != null) {
             owner.l.demoSelections.put(a.dynamicContainer, a.dynamicRowId);
             owner.reloadDynamic(true);
@@ -101,6 +118,7 @@ final class DynamicClient {
 
     boolean trade(String container, String id, boolean buy, int units, String backend) {
         if (owner.parent != null || !Set.of("vault", "internal").contains(backend) || owner.l.dynamicToken == null || owner.l.dynamicToken.isBlank()) return false;
+        if(owner.quickTrade.busy() || !claimClick()) return false;
         String payload = owner.l.dynamicToken + "\n" + container + "\n" + id + "\n" + (buy ? "buy" : "sell") + "\n" + units + "\n" + backend;
         Sync.NET.sendToServer(new Sync.Packet(21, owner.name, 0, 0, payload.getBytes(StandardCharsets.UTF_8)));
         return true;
@@ -121,6 +139,7 @@ final class DynamicClient {
             if (p.kind() == 24) {
                 JsonObject j = JsonParser.parseString(new String(p.data(), StandardCharsets.UTF_8)).getAsJsonObject();
                 if (Objects.equals(owner.l.dynamicToken, j.get("token").getAsString())) {
+                    if(p.index()>0 && !owner.quickTrade.catalogResult(p.index())) return;
                     String message = DynamicListApi.clean(j.get("message").getAsString(), 160);
                     owner.dynamicNotice(j.has("kind") ? j.get("kind").getAsString() : "info", message,
                         j.has("title") ? j.get("title").getAsString() : "",

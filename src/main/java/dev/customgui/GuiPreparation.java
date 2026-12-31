@@ -5,6 +5,12 @@ import java.util.concurrent.*;
 
 /** Asynchronous disk preparation; advance only on the render/client thread. */
 final class GuiPreparation {
+    private static final ExecutorService DISK = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "CustomGUI GUI preparation");
+        thread.setDaemon(true);
+        return thread;
+    });
+    final java.nio.file.Path workspace;
     final String name;
     final boolean playerView;
     final CompletableFuture<Studio.Layout> work;
@@ -16,19 +22,28 @@ final class GuiPreparation {
     GuiPreparation(String name, boolean playerView, java.nio.file.Path payload) {
         this.name = name;
         this.playerView = playerView;
+        workspace = ClientWorkspace.root();
         work = CompletableFuture.supplyAsync(() -> {
             try {
-                return Studio.G.fromJson(Sync.unpack(Studio.ROOT, name, payload, false), Studio.Layout.class);
+                var json = Sync.unpack(workspace, name, payload, false);
+                String revision = json.has("_cguiEditRevision") ? json.remove("_cguiEditRevision").getAsString() : "missing";
+                var parsed = Studio.G.fromJson(json, Studio.Layout.class);
+                if (!playerView) {
+                    if (!HistoryStore.validRevision(revision)) throw new IllegalStateException("편집 저장본 식별 오류");
+                    parsed.editRevision = revision;
+                }
+                return parsed;
             } catch (Exception e) {
                 throw new CompletionException(e);
             }
-        }, MediaCache.IO);
+        }, DISK);
     }
 
     boolean advance() {
         if (failed)
             return false;
         try {
+            if (!workspace.equals(ClientWorkspace.root())) throw new IllegalStateException("작업 공간 변경");
             if (layout == null) {
                 if (!work.isDone())
                     return false;

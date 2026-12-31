@@ -22,6 +22,10 @@ import java.io.*;
 @Mod.EventBusSubscriber(modid = "customgui")
 public final class ServerEconomy {
     static final Path ROOT = FMLPaths.CONFIGDIR.get().resolve("customgui");
+    static Path root(ServerPlayer player) {
+        var server = player.getServer();
+        return StorageScope.server(ROOT, server.isDedicatedServer(), server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT));
+    }
     static final Gson G = new GsonBuilder().setPrettyPrinting().create();
     static final String KEY = "customgui_balance";
 
@@ -30,9 +34,9 @@ public final class ServerEconomy {
         long initialBalance = 10000;
     }
 
-    static Settings settings() throws Exception {
-        Files.createDirectories(ROOT);
-        Path f = ROOT.resolve("economy.json");
+    static Settings settings(ServerPlayer p) throws Exception {
+        Files.createDirectories(root(p));
+        Path f = root(p).resolve("economy.json");
         if (!Files.exists(f))
             Files.writeString(f, G.toJson(new Settings()), StandardOpenOption.CREATE_NEW);
         Settings s = G.fromJson(Files.readString(f), Settings.class);
@@ -44,7 +48,7 @@ public final class ServerEconomy {
     static long internal(ServerPlayer p) throws Exception {
         var d = p.getPersistentData();
         if (!d.contains(KEY))
-            d.putLong(KEY, settings().initialBalance);
+            d.putLong(KEY, settings(p).initialBalance);
         return d.getLong(KEY);
     }
 
@@ -122,19 +126,19 @@ public final class ServerEconomy {
         }
     }
 
-    static String mode(JsonObject layout) throws Exception {
+    static String mode(ServerPlayer p, JsonObject layout) throws Exception {
         String m = layout.has("economy") ? layout.get("economy").getAsString() : "default";
         if (m.equals("default"))
-            m = settings().economy;
+            m = settings(p).economy;
         if (!List.of("auto", "internal", "vault").contains(m))
             throw new IOException("경제 시스템 오류");
         return m;
     }
 
-    static JsonObject layout(String n) throws Exception {
+    static JsonObject layout(ServerPlayer p, String n) throws Exception {
         if (!n.matches("[\\p{L}\\p{N}_-]{1,64}"))
             throw new IOException("GUI 이름 오류");
-        Path f = ROOT.resolve("layouts").resolve(n + ".json");
+        Path f = root(p).resolve("layouts").resolve(n + ".json");
         if (!Files.isRegularFile(f) || Files.size(f) > 4 * 1024 * 1024)
             throw new IOException("서버에 등록된 GUI 없음");
         return G.fromJson(Files.readString(f), JsonObject.class);
@@ -150,8 +154,8 @@ public final class ServerEconomy {
 
     static void trade(ServerPlayer p, String name, int index, boolean buy, int units) throws Exception {
         AddonModules.require(p.getUUID());
-        JsonObject l = layout(name);
-        if (!Objects.equals(Sync.opened.get(p.getUUID()), Sync.revision(name)))
+        JsonObject l = layout(p, name);
+        if (!Objects.equals(Sync.opened.get(p.getUUID()), Sync.revision(p, name)))
             throw new IOException("GUI를 다시 열어주세요");
         JsonArray arr = l.getAsJsonArray("elements");
         if (index < 0 || index >= arr.size())
@@ -178,15 +182,17 @@ public final class ServerEconomy {
             item.setTag(TagParser.parseTag(a.get("nbt").getAsString()));
         if (item.isEmpty())
             throw new IOException("빈 상품");
-        Bank bank = new Bank(p, mode(l));
+        Bank bank = new Bank(p, mode(p, l));
         executeTrade(p, item, q, price, buy, bank, stock);
         try {
-            Files.writeString(ROOT.resolve("transactions.log"), java.time.Instant.now() + " " + p.getUUID() + " " + name + " " + index + " " + (buy ? "BUY" : "SELL") + " " + q + " " + price + "\n",
+            Files.writeString(root(p).resolve("transactions.log"), java.time.Instant.now() + " " + p.getUUID() + " " + name + " " + index + " " + (buy ? "BUY" : "SELL") + " " + q + " " + price + "\n",
                 StandardOpenOption.CREATE, StandardOpenOption.APPEND);
         } catch (IOException ex) {
             msg(p, "거래 기록 저장 실패");
         }
-        msg(p, "거래 완료 / 잔액: " + bank.balance());
+        // A post-transaction balance display failure must not turn a completed trade into a failure.
+        try { msg(p,"거래 완료 / 잔액: "+bank.balance()); }
+        catch(Exception ex){ msg(p,"거래 완료 · 잔액 조회 실패"); }
     }
 
     /** Shared, server-thread inventory and bank transaction used for both slots and catalog rows. */
@@ -264,7 +270,7 @@ public final class ServerEconomy {
             String id = a.has("stockId") ? a.get("stockId").getAsString() : "";
             if (limited && !id.matches("[a-f0-9-]{36}"))
                 throw new IOException("재고 ID 오류: 상품 설정을 다시 저장하세요");
-            file = ROOT.resolve("stock").resolve(name + "_" + id + ".json");
+            file = root(p).resolve("stock").resolve(name + "_" + id + ".json");
             data = limited && Files.exists(file) ? G.fromJson(Files.readString(file), JsonObject.class) : new JsonObject();
             if (q > 0 && global > 0 && Math.addExact(count("total"), q) > global)
                 throw new IOException("서버 재고 부족");
@@ -299,7 +305,7 @@ public final class ServerEconomy {
             try {
                 var p = c.getSource().getPlayerOrException();
                 AddonModules.require(p.getUUID());
-                msg(p, "잔액: " + new Bank(p, settings().economy).balance());
+                msg(p, "잔액: " + new Bank(p, settings(p).economy).balance());
                 return 1;
             } catch (Exception ex) {
                 c.getSource().sendFailure(Component.literal(ex.getMessage()));

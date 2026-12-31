@@ -5,7 +5,7 @@ import java.io.IOException;
 
 /** Three local reusable client slots. Keep GUI-specific sender IDs out of saved presets. */
 final class TimelinePresets {
-    private static Path path(){return Studio.ROOT.resolve("timeline-presets.json");}
+    private static Path path(){return ClientWorkspace.root().resolve("timeline-presets.json");}
     private static TimelineMotion.Settings[] read()throws IOException{
         Path p=path();
         if(!Files.exists(p))return new TimelineMotion.Settings[3];

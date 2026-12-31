@@ -1,0 +1,21 @@
+1.0.0-RC2 추가 확인 항목 (기존 RELEASE-CHECKLIST-KO.txt도 참고)
+
+□ 기존 전용 서버 config/customgui 백업, 클라이언트 구버전 config/customgui 백업.
+□ BUILD.bat으로 코어 JAR 생성. 서버와 테스트 클라이언트 2대 동일 버전.
+□ 기존 서버 GUI /cgui manage 및 거래/퀘스트 재고 유지.
+□ 서버 A에서 /cgui folder를 실행하고 경로 확인, GUI 'test'와 PNG 등록.
+□ 싱글플레이 월드 A에서는 서버 GUI가 뜨지 않는지 확인. 이름이 같은 'test'를 다른 내용으로 새로 등록.
+□ 싱글플레이 월드 B에서 A의 'test'가 없는지 확인. 각 월드 재시작 후 자신의 GUI 유지.
+□ 서버 A에 다시 접속하면 서버의 test 및 PNG 정상 표시.
+□ 가능하면 서버 B에도 같은 이름으로 다른 PNG 등록, 서버 A/B 각각 독립적인지 확인.
+□ 이전 GUI /cgui legacy <원본> <새이름>으로 복사, 원본 삭제 없이 개인 월드 저장.
+□ /cgui folder로 현재 작업 공간의 textures/imports/exports 확인.
+□ 다른 OP (클라이언트 2) /cgui manage에서 동일 서버 GUI 열고 디자인/이미지 동기화.
+□ A/B가 동일 GUI 편집: A 먼저 Ctrl+S, B 알림 확인. B Ctrl+S 시 충돌 거절, A 변경 유지.
+□ B /cgui localcopy <GUI> <새이름>으로 자신의 작업 복사 후 저장, 원본 미변경.
+□ B 서버 최신 GUI 재편집 후 저장 성공, A 관리창 변경 반영.
+□ A 새 GUI 등록·삭제·복제 후 B 관리창 목록 반영, B 작업 중 화면이 강제로 바뀌지 않음.
+□ 같은 새 GUI 이름을 동시에 저장하면 한쪽만 등록.
+□ GUI 편집 저장 진행 중 서버 종료/변경 후 다른 서버 파일이 수정되지 않는지 확인.
+□ 일반 플레이어는 GUI 이용만 가능, 편집/저장 불가.
+□ Shift 구매/판매, API 상품 목록, 툴팁, MP4 및 사용자 기존 GUI 동작 회귀.

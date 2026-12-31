@@ -44,6 +44,8 @@ final class BindingData {
             case "sell_price" -> "판매가";
             case "personal_stock" -> "인당 남은 재고";
             case "server_stock" -> "서버 남은 재고";
+            case "trade_mode" -> "거래 방식";
+            case "trade_hint" -> "거래 클릭 안내";
             case "side" -> "거래 방향";
             case "progress" -> "진행도";
             case "status" -> "상태";

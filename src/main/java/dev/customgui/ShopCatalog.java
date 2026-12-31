@@ -15,7 +15,7 @@ final class ShopCatalog {
 
     record Product(String id, String title, String itemId, int quantity, int price, String side,
                    String currency, long buyPrice, long sellPrice, int maxUnits, int personalLimit, int globalLimit,
-                   String currencyName, String detailFormat) {
+                   String currencyName, String detailFormat, boolean directTrade, String quickMode, int shiftBundles, String quickTip) {
         Product {
             // Gson supplies null for absent record components in older layouts.
             if (currency == null) {
@@ -26,6 +26,24 @@ final class ShopCatalog {
             }
             currencyName = DynamicListApi.clean(currencyName, 32).trim();
             detailFormat = DynamicListApi.clean(detailFormat, 192).trim();
+            quickMode = QuickTrade.directMode(quickMode);
+            shiftBundles = QuickTrade.shiftBundles(shiftBundles);
+            quickTip = QuickTrade.cleanTip(quickTip);
+        }
+        Product(String id, String title, String itemId, int quantity, int price, String side,
+                String currency, long buyPrice, long sellPrice, int maxUnits, int personalLimit, int globalLimit,
+                String currencyName, String detailFormat, boolean directTrade, String quickMode) {
+            this(id,title,itemId,quantity,price,side,currency,buyPrice,sellPrice,maxUnits,personalLimit,globalLimit,currencyName,detailFormat,directTrade,quickMode,QuickTrade.DEFAULT_SHIFT,"");
+        }
+        Product(String id, String title, String itemId, int quantity, int price, String side,
+                String currency, long buyPrice, long sellPrice, int maxUnits, int personalLimit, int globalLimit,
+                String currencyName, String detailFormat, boolean directTrade) {
+            this(id,title,itemId,quantity,price,side,currency,buyPrice,sellPrice,maxUnits,personalLimit,globalLimit,currencyName,detailFormat,directTrade,"split");
+        }
+        Product(String id, String title, String itemId, int quantity, int price, String side,
+                String currency, long buyPrice, long sellPrice, int maxUnits, int personalLimit, int globalLimit,
+                String currencyName, String detailFormat) {
+            this(id,title,itemId,quantity,price,side,currency,buyPrice,sellPrice,maxUnits,personalLimit,globalLimit,currencyName,detailFormat,false);
         }
         Product(String id, String title, String itemId, int quantity, int price, String side,
                 String currency, long buyPrice, long sellPrice, int maxUnits, int personalLimit, int globalLimit) {
@@ -37,6 +55,7 @@ final class ShopCatalog {
         boolean money() { return !"emerald".equals(currency); }
         boolean buys() { return "buy".equals(side) || "both".equals(side); }
         boolean sells() { return "sell".equals(side) || "both".equals(side); }
+        int quickUnits(boolean shift) { return QuickTrade.units(shift,shiftBundles,money()?maxUnits:QuickTrade.MAX_SHIFT); }
         long cost(boolean buy) { return money() ? (buy ? buyPrice : sellPrice) : price; }
         String stockId() {
             return UUID.nameUUIDFromBytes(("customgui:catalog:" + id).getBytes(StandardCharsets.UTF_8)).toString();
@@ -51,6 +70,15 @@ final class ShopCatalog {
         return new Terms(Math.multiplyExact(p.quantity(), units), Math.multiplyExact(p.cost(buy), (long) units));
     }
 
+    static Terms barterTerms(Product p, boolean buy,int units) {
+        if(!valid(p)||p.money()||(buy?!p.buys():!p.sells())||units<1||units>QuickTrade.MAX_SHIFT)
+            throw new IllegalArgumentException("교환 방향 또는 수량 오류");
+        return new Terms(Math.multiplyExact(p.quantity(),units),Math.multiplyExact((long)p.price(),units));
+    }
+    static Product find(List<Product> products,String id){
+        if(id==null||id.isBlank())return null;
+        return sanitize(products).stream().filter(p->id.equals(p.id())).findFirst().orElse(null);
+    }
     static boolean item(String id) {
         return id != null && id.matches("minecraft:[a-z0-9_]{1,80}") && !EXCLUDED.contains(id);
     }
@@ -75,7 +103,7 @@ final class ShopCatalog {
             if (out.size() >= MAX_PRODUCTS) break;
             if (valid(p) && seen.add(p.id()))
                 out.add(new Product(p.id(), DynamicListApi.clean(p.title(), 80), p.itemId(), p.quantity(), p.price(), p.side(),
-                    p.currency(), p.buyPrice(), p.sellPrice(), p.maxUnits(), p.personalLimit(), p.globalLimit(), p.currencyName(), p.detailFormat()));
+                    p.currency(), p.buyPrice(), p.sellPrice(), p.maxUnits(), p.personalLimit(), p.globalLimit(), p.currencyName(), p.detailFormat(), p.directTrade(), p.quickMode(), p.shiftBundles(),p.quickTip()));
         }
         return List.copyOf(out);
     }
@@ -113,6 +141,8 @@ final class ShopCatalog {
         fields.put("quantity", Integer.toString(p.quantity()));
         fields.put("currency", currency);
         fields.put("side", side);
+        fields.put("trade_mode", p.directTrade() ? "즉시 거래" : p.money() ? "거래창" : "기본 교환");
+        fields.put("trade_hint", p.directTrade() ? QuickTrade.hint(p.buys(),p.sells(),p.quickMode()) : p.money() ? "클릭하여 거래창 열기" : "클릭하여 교환");
         fields.put("balance", balance);
         fields.put("buy_price", p.buys() ? Long.toString(p.cost(true)) : "—");
         fields.put("sell_price", p.sells() ? Long.toString(p.cost(false)) : "—");

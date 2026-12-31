@@ -8,7 +8,7 @@ import static dev.customgui.Studio.*;
 /** Six built-in themes and six local user slots. Applying is a single undo operation. */
 final class PalettePanel extends ScaledScreen {
     final Editor owner;
-    final Path file=ROOT.resolve("design-palettes.properties");
+    final Path file=ClientWorkspace.root().resolve("design-palettes.properties");
     final StylePalette[] custom=new StylePalette[6];
     boolean user=false;
     int selected=0;

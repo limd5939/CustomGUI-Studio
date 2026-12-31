@@ -30,7 +30,7 @@ final class TemplateGallery extends Studio.ScaledScreen {
     private void refresh() {
         try {
             Studio.dirs();
-            try (var paths = Files.list(Studio.ROOT.resolve("imports"))) {
+            try (var paths = Files.list(ClientWorkspace.root().resolve("imports"))) {
                 files = paths.filter(p -> Files.isRegularFile(p) && !Files.isSymbolicLink(p))
                     .map(p -> p.getFileName().toString())
                     .filter(n -> n.endsWith(".zip"))
@@ -56,6 +56,7 @@ final class TemplateGallery extends Studio.ScaledScreen {
         }
         button("<", x + 8, y + 145, 28, () -> { page--; rebuildWidgets(); });
         button(">", x + 40, y + 145, 28, () -> { page++; rebuildWidgets(); });
+        button("폴더 열기", x + 72, y + 145, 64, () -> { try { net.minecraft.Util.getPlatform().openFile(ClientWorkspace.prepare().resolve("imports").toFile()); } catch (Exception e) { status = e.getMessage(); } });
         button("새로고침", x + 140, y + 145, 76, () -> { status = ""; rebuildWidgets(); });
         button("돌아가기", x + 220, y + 145, 72, this::onClose);
     }
@@ -64,7 +65,7 @@ final class TemplateGallery extends Studio.ScaledScreen {
         if (minecraft.player == null || !minecraft.player.hasPermissions(2)) {
             status = "관리자 권한 필요"; return;
         }
-        try (InputStream in = Files.newInputStream(Studio.ROOT.resolve("imports").resolve(Studio.safe(name) + ".zip"))) {
+        try (InputStream in = Files.newInputStream(ClientWorkspace.root().resolve("imports").resolve(Studio.safe(name) + ".zip"))) {
             SharedZipReview review = SharedZipReview.inspect(in, AddonClient.state());
             minecraft.setScreen(new SharedZipReviewScreen(this, name, review));
         } catch (Exception ex) {
@@ -96,9 +97,9 @@ final class TemplateGallery extends Studio.ScaledScreen {
         EditorTheme.rounded(g,x,y,300,210,7,0xff4b5664);
         EditorTheme.rounded(g,x+1,y+1,298,208,6,0xff242932);
         g.drawCenteredString(font, title, x + 150, y + 10, 0xffeff3fa);
-        g.drawString(font, "공유 파일 (config/customgui/imports)", x + 8, y + 27, 0xffb6c9dc);
+        g.drawString(font, "현재 작업 공간의 imports 폴더", x + 8, y + 27, 0xffb6c9dc);
         if (files.isEmpty()) g.drawCenteredString(font, "ZIP을 imports 폴더에 넣어 주세요.", x + 150, y + 85, 0xff9cabbc);
-        g.drawString(font, (page+1)+"/"+Math.max(1,(files.size()+3)/4), x + 76, y + 151, 0xffb6c9dc);
+        g.drawString(font, (page+1)+"/"+Math.max(1,(files.size()+3)/4), x + 8, y + 135, 0xffb6c9dc);
         g.drawString(font, font.plainSubstrByWidth(status.isBlank() ? "검토 후 복사본 생성 · 서버 적용은 저장 후" : status,284), x+8,y+174,0xffd1deeb);
         g.drawString(font, "공유 파일 속 명령어와 거래 연결은 검토하세요.", x+8,y+189,0xff9cabbc);
         renderControls(g,mx,my,d);

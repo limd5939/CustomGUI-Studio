@@ -33,20 +33,24 @@ final class MediaCache {
         int w, h;
         long used = System.nanoTime();
         long bytes;
+        String name;
     }
 
     static Entry get(String name, boolean thumb) {
-        String key = (thumb ? "T:" : "F:") + name;
+        final Path workspace = ClientWorkspace.root();
+        String key = (thumb ? "T:" : "F:") + workspace.resolve("textures").resolve(name);
         Entry e = entries.get(key);
         if (e != null) {
             e.used = System.nanoTime();
             return e;
         }
         e = new Entry();
+        e.name = name;
         entries.put(key, e);
         e.future = CompletableFuture.supplyAsync(() -> {
             try {
-                Path p = Studio.texture(name);
+                Sync.png(name);
+                Path p = workspace.resolve("textures").resolve(name);
                 if (Files.size(p) > MediaLimits.limit(name))
                     throw new IOException("파일 크기 초과");
                 Data d = new Data();
@@ -133,11 +137,11 @@ final class MediaCache {
             }
             e.future = null;
         }
-        if (total > 192L * 1024 * 1024) {
+        if (total > 192L * 1024 * 1024 || entries.size() > 512) {
             var it = entries.entrySet().iterator();
-            while (it.hasNext() && total > 192L * 1024 * 1024) {
+            while (it.hasNext() && (total > 192L * 1024 * 1024 || entries.size()>512)) {
                 Entry e = it.next().getValue();
-                if (e.future != null || now - e.used < 30_000_000_000L)
+                if (e.future != null || now - e.used < (entries.size()>512 ? 5_000_000_000L : 30_000_000_000L))
                     continue;
                 total -= e.bytes;
                 close(e);
@@ -150,13 +154,13 @@ final class MediaCache {
         var it = entries.entrySet().iterator();
         while (it.hasNext()) {
             var item = it.next();
-            if (item.getKey().substring(2).matches("[a-f0-9]{64}\\.(png|gif|mp4)"))
+            if (AssetNames.internal(item.getValue().name))
                 continue;
             Entry e = item.getValue();
             if (e.future != null)
                 e.future.thenAccept(d -> {
-                    if (d.png != null)
-                        d.png.close();
+                    if (d.png != null) d.png.close();
+                    if (d.gif != null) for(var frame:d.gif)frame.image().flush();
                 });
             close(e);
             it.remove();

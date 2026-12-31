@@ -191,7 +191,7 @@ final class DesignWorkspace extends ScaledScreen {
     }
 
     Path presetPath() throws java.io.IOException {
-        Path p = ROOT.resolve("design-presets");
+        Path p = ClientWorkspace.root().resolve("design-presets");
         Files.createDirectories(p);
         return p.resolve(preset + ".json");
     }

@@ -18,6 +18,7 @@ final class DiagnosticsScreen extends ScaledScreen {
         setupUi();int x=px()+10,y=py(),w=pw()-20,h=(w-4)/2;
         btn("<",x,y+188,30,()->page=Math.max(0,page-1));
         btn(">",x+34,y+188,30,()->page=Math.min(pages()-1,page+1));
+        btn("미디어",x+106,y+188,64,()->minecraft.setScreen(new ResourceAuditScreen(this)));
         btn("요소로 이동",x+w-88,y+188,88,this::jump);
         if(confirmed!=null){
             btn("편집 계속",x,y+220,h,this::onClose);

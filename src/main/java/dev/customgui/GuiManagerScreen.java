@@ -91,7 +91,7 @@ class GuiManagerScreen extends ScaledScreen {
     }
     @Override protected void renderUi(GuiGraphics g,int mx,int my,float d){
         renderBackground(g);panel(g,5,5,width-10,height-10);int x=left(),w=right()-x;
-        g.drawString(font,"GUI 라이브러리",x,12,EditorTheme.TEXT,false);
+        g.drawString(font,font.plainSubstrByWidth(ClientWorkspace.label() + " · GUI 라이브러리", Math.max(40,w-90)),x,12,EditorTheme.TEXT,false);
         g.drawString(font,shown.size()+" / "+names.size()+"개",right()-font.width(shown.size()+" / "+names.size()+"개"),12,EditorTheme.MUTED,false);
         thumbs.retain(grid?shown.subList(Math.min(shown.size(),page*per()),Math.min(shown.size(),(page+1)*per())):List.of());
         for(int i=0;i<per()&&page*per()+i<shown.size();i++){

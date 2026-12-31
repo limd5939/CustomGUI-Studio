@@ -74,7 +74,7 @@ final class ShopTextEditor extends ScaledScreen {
             var p = new ShopCatalog.Product(parent.id, parent.title.isBlank() ? "상품" : parent.title, parent.item,
                 Integer.parseInt(parent.quantity), parent.money() ? 1 : Integer.parseInt(parent.price),
                 parent.side, parent.currency, parent.money() ? Long.parseLong(parent.buyPrice) : 100,
-                parent.money() ? Long.parseLong(parent.sellPrice) : 50, 1, 0, 0, currency, detail);
+                parent.money() ? Long.parseLong(parent.sellPrice) : 50, 1, 0, 0, currency, detail, parent.directTrade, parent.quickMode);
             return ShopCatalog.row(p, "1000", ShopCatalog.currencyLabel(p.currency()), -1, -1).detail();
         } catch (RuntimeException ex) {
             return "상품의 수량과 가격을 먼저 확인하세요.";
@@ -91,7 +91,7 @@ final class ShopTextEditor extends ScaledScreen {
         g.drawString(font, "미리보기", x, y + 152, 0xffb5cbdc, false);
         g.drawString(font, font.plainSubstrByWidth(preview(), w), x, y + 167, 0xffe2edf8, false);
         g.drawString(font, font.plainSubstrByWidth(status.isBlank() ? "표시 문구만 변경 · 실제 경제 및 가격은 그대로" : status, w), x, y + 185, 0xffb5cbdc, false);
-        g.drawString(font, font.plainSubstrByWidth("변수: %row_field_quantity%, %row_field_balance% 등", w), x, y + 199, 0xffb5cbdc, false);
+        g.drawString(font, font.plainSubstrByWidth("변수: %row_field_trade_hint%, %row_field_trade_mode% 등", w), x, y + 199, 0xffb5cbdc, false);
         renderControls(g, mx, my, d);
     }
 

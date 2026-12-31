@@ -21,7 +21,7 @@ public final class GuiOpenApi {
             if (player == null || player.hasDisconnected() || !player.getServer().isSameThread())
                 return false;
             Sync.name(layout);
-            var f = ServerEconomy.ROOT.resolve("layouts").resolve(layout + ".json");
+            var f = ServerEconomy.root(player).resolve("layouts").resolve(layout + ".json");
             if (!Files.isRegularFile(f) || Files.size(f) > 4 * 1024 * 1024)
                 return false;
             Sync.NET.send(PacketDistributor.PLAYER.with(() -> player), new Sync.Packet(27, layout, 0, 0, new byte[0]));

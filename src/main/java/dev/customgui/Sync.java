@@ -17,8 +17,8 @@ import java.util.zip.*;
 // Forge transport, layout validation, content-addressed media transfer and server dispatch.
 final class Sync {
     static final int CHUNK = 24000, MAX = 300 * 1024 * 1024;
-    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "98",
-        "98"::equals, "98"::equals);
+    static final SimpleChannel NET = NetworkRegistry.newSimpleChannel(new ResourceLocation("customgui", "sync"), () -> "103",
+        "103"::equals, "103"::equals);
 
     record Packet(int kind, String name, int index, int count, byte[] data) {}
 
@@ -40,7 +40,7 @@ final class Sync {
                 if (s != null)
                     server(s, p);
             } else if (c.getDirection() == NetworkDirection.PLAY_TO_CLIENT)
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientSync.receive(p));
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientSync.receive(p, c.getNetworkManager()));
         });
         c.setPacketHandled(true);
     }
@@ -136,9 +136,14 @@ final class Sync {
         if (old != null && old.size == size && old.time.equals(time))
             return old.hash;
         String h = hash(p);
-        if (hashes.size() > 4096)
-            hashes.clear();
-        hashes.put(p, new Stamp(size, time, h));
+        if (Files.size(p) == size && Files.getLastModifiedTime(p).equals(time)) {
+            if (hashes.size() > 4096)
+                hashes.clear();
+            hashes.put(p, new Stamp(size, time, h));
+        } else {
+            hashes.remove(p);
+            throw new IOException("미디어 파일이 변경되었습니다: " + p.getFileName());
+        }
         return h;
     }
 
@@ -150,31 +155,31 @@ final class Sync {
         Set<String> result = new LinkedHashSet<>();
         Path dir = root.resolve("textures");
         Files.createDirectories(dir);
-        try (var files = Files.list(dir)) {
-            for (Path p : files.filter(Files::isRegularFile).limit(1000).toList()) {
-                String n = p.getFileName().toString();
-                try {
-                    png(n);
-                    if (Files.size(p) > MediaLimits.limit(n))
-                        continue;
-                    String h = canonical(p, n);
-                    Path target = dir.resolve(h);
-                    if (!p.equals(target) && !Files.exists(target)) {
-                        validate(n, p);
-                        Path tmp = Files.createTempFile(dir, "cache-", ".tmp");
-                        try {
-                            Files.copy(p, tmp, StandardCopyOption.REPLACE_EXISTING);
-                            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
-                        } finally {
-                            Files.deleteIfExists(tmp);
-                        }
+        for (Path p : CacheInventoryOrder.candidates(dir)) {
+            String n = p.getFileName().toString();
+            try {
+                png(n);
+                if (Files.size(p) > MediaLimits.limit(n)) continue;
+                String h = canonical(p, n);
+                if (AssetNames.internal(n) && !n.equals(h)) continue;
+                Path target = dir.resolve(h);
+                // Do not silently repair a corrupt cache with unverified bytes.
+                if (!p.equals(target) && (!Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) || !canonical(target, h).equals(h))) {
+                    validate(n, p);
+                    Path tmp = Files.createTempFile(dir, "cache-", ".tmp");
+                    try {
+                        Files.copy(p, tmp, StandardCopyOption.REPLACE_EXISTING);
+                        if (!hash(tmp).concat(n.substring(n.length() - 4)).equals(h)) continue;
+                        Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+                        hashes.remove(target.toAbsolutePath().normalize());
+                    } finally {
+                        Files.deleteIfExists(tmp);
                     }
-                    if (Files.isRegularFile(target) && canonical(target, h).equals(h))
-                        result.add(h);
-                } catch (Exception ignored) {}
-                if (result.size() >= 300)
-                    break;
-            }
+                }
+                if (Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && canonical(target, h).equals(h))
+                    result.add(h);
+            } catch (Exception ignored) {}
+            if (result.size() >= CacheInventoryOrder.ADVERTISE_LIMIT) break;
         }
         return result;
     }
@@ -291,9 +296,9 @@ final class Sync {
         }
     }
 
-    static int preloadRate() {
+    static int preloadRate(Path root) {
         try {
-            Path f = ServerEconomy.ROOT.resolve("preload-kib.txt");
+            Path f = root.resolve("preload-kib.txt");
             if (!Files.exists(f))
                 return 4096;
             return Math.max(128, Math.min(32768, Integer.parseInt(Files.readString(f).trim())));
@@ -303,6 +308,7 @@ final class Sync {
     }
 
     static void preload(ServerPlayer s, Set<String> known) {
+        Path root = ServerEconomy.root(s);
         UUID id = s.getUUID();
         if (!preBusy.add(id))
             return;
@@ -310,7 +316,7 @@ final class Sync {
         PRE_IO.execute(() -> {
             int sent = 0, failed = 0;
             try {
-                Path dir = ServerEconomy.ROOT.resolve("layouts");
+                Path dir = root.resolve("layouts");
                 LOG.info("[CustomGUI] Preload scan: {}", dir.toAbsolutePath());
                 if (Files.isDirectory(dir))
                     try (var files = Files.list(dir)) {
@@ -333,14 +339,14 @@ final class Sync {
                                         any = true;
                                         String x = e.get("value").getAsString();
                                         png(x);
-                                        LOG.info("[CustomGUI] Preload {} / {} cache={}", n, x, known.contains(canonical(ServerEconomy.ROOT.resolve("textures").resolve(x),
+                                        LOG.info("[CustomGUI] Preload {} / {} cache={}", n, x, known.contains(canonical(root.resolve("textures").resolve(x),
                                             x)));
                                     }
                                 }
                                 if (!any)
                                     continue;
-                                Path payload = pack(ServerEconomy.ROOT, n, known, true);
-                                sendFile(19, n, payload, q -> {
+                                Path payload = pack(root, n, known, true);
+                                sendFile(19, n, payload, preloadRate(root), q -> {
                                     if (s.hasDisconnected())
                                         throw new IllegalStateException("disconnected");
                                     NET.send(PacketDistributor.PLAYER.with(() -> s), q);
@@ -351,7 +357,7 @@ final class Sync {
                                     if (selected(e)) {
                                         String x = e.get("value").getAsString();
                                         png(x);
-                                        known.add(canonical(ServerEconomy.ROOT.resolve("textures").resolve(x), x));
+                                        known.add(canonical(root.resolve("textures").resolve(x), x));
                                     }
                                 }
                             } catch (Exception ex) {
@@ -430,9 +436,13 @@ final class Sync {
     }
 
     static JsonObject unpack(Path root, String n, Path data, boolean publish) throws Exception {
-        name(n);
-        Path dir = Files.createTempDirectory("cgui-unpack-");
+        return unpack(root, n, data, publish, null);
+    }
+    static JsonObject unpack(Path root, String n, Path data, boolean publish, String expectedRevision) throws Exception {
+        Path dir = null;
         try {
+            name(n);
+            dir = Files.createTempDirectory("cgui-unpack-");
             byte[] json = null;
             Map<String, Path> assets = new LinkedHashMap<>();
             long total = 0;
@@ -500,6 +510,7 @@ final class Sync {
                     try {
                         Files.copy(e.getValue(), tmp, StandardCopyOption.REPLACE_EXISTING);
                         Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
+                        hashes.remove(target.toAbsolutePath().normalize());
                     } finally {
                         Files.deleteIfExists(tmp);
                     }
@@ -527,16 +538,21 @@ final class Sync {
             if (publish) {
                 l.remove("dynamicSnapshots");
                 l.remove("dynamicToken");
-                HistoryStore.replace(root,n,l.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),null);
+                l.remove("_cguiEditRevision");
+                HistoryStore.publish(root,n,l.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),expectedRevision);
             }
             return l;
         } finally {
-            try (var paths = Files.list(dir)) {
-                for (Path p : paths.toList())
-                    Files.deleteIfExists(p);
+            try {
+                if (dir != null) {
+                    try (var paths = Files.list(dir)) {
+                        for (Path p : paths.toList()) Files.deleteIfExists(p);
+                    }
+                    Files.deleteIfExists(dir);
+                }
+            } finally {
+                Files.deleteIfExists(data);
             }
-            Files.deleteIfExists(dir);
-            Files.deleteIfExists(data);
         }
     }
 
@@ -579,11 +595,29 @@ final class Sync {
 
     static final Map<UUID, String> opened = new HashMap<>();
 
-    static String revision(String n) throws Exception {
-        return n + ":" + java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(ServerEconomy.ROOT.resolve("layouts").resolve(n + ".json"))));
+    static String revision(ServerPlayer player, String n) throws Exception {
+        return n + ":" + java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(ServerEconomy.root(player).resolve("layouts").resolve(n + ".json"))));
     }
 
     static final Map<UUID, Transfer> uploads = new HashMap<>();
+    private record PendingSave(Path root, String name, String expected, long time, int id) {}
+    private static final Map<UUID, PendingSave> pendingSaves = new HashMap<>();
+    static void saveResult(ServerPlayer s, String n, int requestId, boolean ok, String value) {
+        if (!s.hasDisconnected())
+            NET.send(PacketDistributor.PLAYER.with(() -> s), new Packet(40, n, requestId, ok ? 1 : 0,
+                Objects.toString(value, "저장 실패").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+    }
+
+    /** Inform other editors only; never replace their unsaved work or force open a screen. */
+    static void sharedChanged(ServerPlayer author, String name, boolean exists) {
+        var server = author.getServer();
+        if (server == null) return;
+        for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+            if (other == author || !other.hasPermissions(2) || other.hasDisconnected()) continue;
+            try { NET.send(PacketDistributor.PLAYER.with(() -> other), new Packet(41,name,exists?1:0,0,new byte[0])); }
+            catch (RuntimeException ignored) {}
+        }
+    }
 
     static void send(int kind, String n, byte[] b, java.util.function.Consumer<Packet> send) {
         int count = (b.length + CHUNK - 1) / CHUNK;
@@ -592,9 +626,12 @@ final class Sync {
     }
 
     static void sendFile(int kind, String n, Path path, java.util.function.Consumer<Packet> send) throws Exception {
+        sendFile(kind, n, path, 0, send);
+    }
+
+    static void sendFile(int kind, String n, Path path, int rate, java.util.function.Consumer<Packet> send) throws Exception {
         try (var in = Files.newInputStream(path)) {
             int count = (int)((Files.size(path) + CHUNK - 1) / CHUNK);
-            int rate = kind == 19 ? preloadRate() : 0;
             for (int i = 0; i < count; i++) {
                 byte[] b = in.readNBytes(CHUNK);
                 if (b.length == 0)
@@ -611,6 +648,7 @@ final class Sync {
     }
 
     static void drop(UUID id) {
+        pendingSaves.remove(id);
         Transfer t = uploads.remove(id);
         if (t != null)
             t.close();
@@ -621,12 +659,28 @@ final class Sync {
     }
 
     static void download(ServerPlayer s, String n, int kind, Set<String> known, JsonObject runtime) {
+        Path root = ServerEconomy.root(s);
         IO.execute(() -> {
             try {
-                Path b = pack(ServerEconomy.ROOT, n, known, false, runtime);
-                sendFile(kind, n, b, q -> NET.send(PacketDistributor.PLAYER.with(() -> s), q));
+                if (s.hasDisconnected()) return;
+                JsonObject payload = runtime;
+                if (kind == 5) {
+                    Path file = root.resolve("layouts").resolve(n + ".json");
+                    if (!Files.isRegularFile(file) || Files.size(file) > HistoryStore.MAX_BYTES) throw new IOException("GUI 없음 또는 크기 초과");
+                    byte[] raw = Files.readAllBytes(file);
+                    if (raw.length > HistoryStore.MAX_BYTES) throw new IOException("GUI 크기 초과");
+                    payload = JsonParser.parseString(new String(raw, java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
+                    payload.remove("dynamicSnapshots");
+                    payload.remove("dynamicToken");
+                    payload.addProperty("_cguiEditRevision", HistoryStore.hash(raw));
+                }
+                Path b = pack(root, n, known, false, payload);
+                sendFile(kind, n, b, q -> {
+                    if (s.hasDisconnected()) throw new IllegalStateException("disconnected");
+                    NET.send(PacketDistributor.PLAYER.with(() -> s), q);
+                });
             } catch (Exception e) {
-                s.getServer().execute(() -> ServerEconomy.msg(s, "동기화 실패: " + e.getMessage()));
+                if (!s.hasDisconnected()) s.getServer().execute(() -> ServerEconomy.msg(s, "동기화 실패: " + e.getMessage()));
             }
         });
     }
@@ -638,8 +692,11 @@ final class Sync {
 
     static final Map<UUID, Long> openTimes = new LinkedHashMap<>();
 
+    static final Map<UUID,Long> quickSlotTimes=new LinkedHashMap<>();
+
     static void clearOpenTime(UUID player) {
         openTimes.remove(player);
+        quickSlotTimes.remove(player);
     }
 
     static void openRuntime(ServerPlayer s, String n, Set<String> known) throws Exception {
@@ -653,7 +710,7 @@ final class Sync {
             openTimes.remove(openTimes.keySet().iterator().next());
         openTimes.put(s.getUUID(), now);
 
-        Path f = ServerEconomy.ROOT.resolve("layouts").resolve(n + ".json");
+        Path f = ServerEconomy.root(s).resolve("layouts").resolve(n + ".json");
         if (!Files.isRegularFile(f) || Files.size(f) > 4 * 1024 * 1024)
             throw new IOException("GUI 없음 또는 크기 초과");
         byte[] bytes = Files.readAllBytes(f);
@@ -676,7 +733,7 @@ final class Sync {
             if(p.data.length>256)throw new IOException("이름 길이 오류");
             String requested=new String(p.data,java.nio.charset.StandardCharsets.UTF_8);
             name(requested);target=requested;
-            Path dir=ServerEconomy.ROOT.resolve("layouts"),source=dir.resolve(p.name+".json"),dest=dir.resolve(target+".json");
+            Path dir=ServerEconomy.root(s).resolve("layouts"),source=dir.resolve(p.name+".json"),dest=dir.resolve(target+".json");
             if(!Files.isRegularFile(source)||Files.size(source)>4*1024*1024)throw new IOException("저장된 원본이 없습니다");
             try(var files=Files.list(dir)){
                 if(files.anyMatch(f->f.getFileName().toString().equalsIgnoreCase(dest.getFileName().toString())))throw new IOException("이미 등록된 이름");
@@ -684,12 +741,12 @@ final class Sync {
             JsonObject data=JsonParser.parseString(Files.readString(source)).getAsJsonObject();
             refs(data);data.addProperty("variableStorageId",UUID.randomUUID().toString());
             data.remove("dynamicToken");data.remove("dynamicSnapshots");
-            tmp=Files.createTempFile(dir,"clone-", ".tmp");Files.writeString(tmp,data.toString());
-            if(Files.size(tmp)>4*1024*1024)throw new IOException("GUI 크기 초과");
-            Files.move(tmp,dest);ok=true;message="복제 완료";
+            HistoryStore.publish(ServerEconomy.root(s),target,data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8),"missing");
+            ok=true;message="복제 완료";
         }catch(Exception e){message=e instanceof IOException?Objects.toString(e.getMessage(),"복제 실패"):"복제 데이터 오류";}
         finally{if(tmp!=null)try{Files.deleteIfExists(tmp);}catch(IOException ignored){}}
         NET.send(PacketDistributor.PLAYER.with(()->s),new Packet(33,target,ok?1:0,0,message.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (ok) sharedChanged(s,target,true);
     }
 
     /** Administrator-only history requests; disk work stays off the server tick. */
@@ -703,26 +760,27 @@ final class Sync {
             historyReply(s,p,response,false,"이력 요청 크기 오류");
             return;
         }
+        final Path root = ServerEconomy.root(s);
         IO.execute(() -> {
             try {
                 if (p.kind == 34) {
-                    var listing=HistoryStore.list(ServerEconomy.ROOT,p.name);
+                    var listing=HistoryStore.list(root,p.name);
                     if ("missing".equals(listing.revision())) throw new IOException("등록된 GUI 없음");
                     historyReply(s,p,response,true,new Gson().toJson(listing));
                 } else {
                     String[] args=new String(p.data,java.nio.charset.StandardCharsets.UTF_8).split("\\n",-1);
                     if (args.length != 2 || !args[1].matches("[a-f0-9]{64}")) throw new IOException("이력 요청 오류");
-                    byte[] old=HistoryStore.read(ServerEconomy.ROOT,p.name,args[0]);
+                    byte[] old=HistoryStore.read(root,p.name,args[0]);
                     var layout=JsonParser.parseString(new String(old,java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
                     for (String f:refs(layout)) {
                         if(!f.matches(HASH_NAME)) throw new IOException("이전 미디어 이름 오류");
-                        Path asset=ServerEconomy.ROOT.resolve("textures").resolve(f);
+                        Path asset=root.resolve("textures").resolve(f);
                         if(!Files.isRegularFile(asset)||!canonical(asset,f).equals(f)) throw new IOException("이전 미디어 누락: "+f);
                         validate(f,asset);
                     }
-                    boolean changed=HistoryStore.replace(ServerEconomy.ROOT,p.name,old,args[1]);
+                    boolean changed=HistoryStore.replace(root,p.name,old,args[1]);
                     s.getServer().execute(() -> {
-                        if(changed) opened.values().removeIf(v -> v.startsWith(p.name+":"));
+                        if(changed) { opened.values().removeIf(v -> v.startsWith(p.name+":")); sharedChanged(s,p.name,true); }
                         historyReply(s,p,response,true,changed?"복구 완료 · 기존 저장본 백업됨":"현재 저장본과 동일합니다");
                     });
                 }
@@ -737,10 +795,90 @@ final class Sync {
         NET.send(PacketDistributor.PLAYER.with(()->s),new Packet(kind,p.name,ok?1:0,p.index,data));
     }
 
+    /** Direct slot transaction uses the existing authoritative economy implementation. */
+    static void quickSlot(ServerPlayer player,Packet p) {
+        if(p.data.length!=5)return;
+        var buffer=java.nio.ByteBuffer.wrap(p.data);
+        byte button=buffer.get();
+        int requestId=buffer.getInt();
+        if(requestId<=0)return;
+        boolean completed=false, linkedCatalog=false;
+        double amount=Double.NaN;
+        String message;
+        try{
+            if((button!=0 && button!=1)||(p.count!=1&&p.count!=2))throw new IOException("즉시 거래 수량 또는 방향 오류");
+            long now=System.nanoTime();
+            Long last=quickSlotTimes.get(player.getUUID());
+            if(last!=null&&now-last<300_000_000L)throw new IOException("잠시 후 다시 거래하세요");
+            if(quickSlotTimes.size()>=512&&!quickSlotTimes.containsKey(player.getUUID()))
+                quickSlotTimes.remove(quickSlotTimes.keySet().iterator().next());
+            quickSlotTimes.put(player.getUUID(),now);
+            AddonModules.require(player.getUUID());
+            var layout=ServerEconomy.layout(player, p.name);
+            if(!Objects.equals(opened.get(player.getUUID()),revision(player, p.name)))throw new IOException("GUI를 다시 열어주세요");
+            var arr=layout.getAsJsonArray("elements");
+            if(p.index<0||p.index>=arr.size()||DynamicServer.isTemplateElement(layout,p.index))
+                throw new IOException("상품 없음 또는 반복 카드");
+            var clicked=arr.get(p.index).getAsJsonObject();
+            if(!DynamicServer.bool(clicked,"directTrade",false)||DynamicServer.num(clicked,"page",1)<0)
+                throw new IOException("즉시 거래가 설정되지 않은 요소");
+            int targetIndex=p.index;
+            String type=DynamicServer.str(clicked,"type","");
+            boolean shift=p.count==2;
+            String catalogId=DynamicServer.str(clicked,"quickCatalogId","");
+            if("button".equals(type)&&!catalogId.isBlank()){
+                if(!DynamicServer.str(clicked,"quickTarget","").isBlank())throw new IOException("상품 연결 중복");
+                linkedCatalog=true;
+                var product=ShopCatalog.find(DynamicServer.products(layout),catalogId);
+                if(product==null)throw new IOException("연결된 API 상품 없음");
+                var action=QuickTrade.action(button,product.buys(),product.sells(),DynamicServer.str(clicked,"quickMode","split"));
+                if(action==QuickTrade.Action.NONE)throw new IOException("해당 거래 방향은 비활성화되어 있습니다");
+                // Linked catalog buttons use the product's shared bulk policy and terms.
+                var result=CatalogShop.linked(player,p.name,layout,product,action==QuickTrade.Action.BUY,product.quickUnits(shift));
+                completed=result.accepted();
+                message=result.message();
+                if(completed)try{amount=new ServerEconomy.Bank(player,ServerEconomy.mode(player, layout)).balance();}catch(Exception ignored){}
+            }else{
+            if("button".equals(type)){
+                String target=DynamicServer.str(clicked,"quickTarget","");
+                if(target.isBlank())throw new IOException("연결 상품 없음");
+                var elements=new java.util.ArrayList<com.google.gson.JsonElement>();
+                arr.forEach(elements::add);
+                targetIndex=QuickTrade.uniqueIndex(elements,v->v.isJsonObject() &&
+                    "slot".equals(DynamicServer.str(v.getAsJsonObject(),"type","")) &&
+                    target.equals(DynamicServer.str(v.getAsJsonObject(),"mediaId","")));
+            }else if(!"slot".equals(type))throw new IOException("거래 요소 오류");
+            if(targetIndex<0||DynamicServer.isTemplateElement(layout,targetIndex))
+                throw new IOException("연결 상품 없음 또는 반복 카드");
+            var target=arr.get(targetIndex).getAsJsonObject();
+            if(DynamicServer.num(target,"page",1)<0)throw new IOException("거래창 내부 상품은 연결할 수 없습니다");
+            var action=QuickTrade.action(button,DynamicServer.bool(target,"buy",false),DynamicServer.bool(target,"sell",false),
+                DynamicServer.str(clicked,"quickMode","split"));
+            if(action==QuickTrade.Action.NONE)throw new IOException("해당 거래 방향은 비활성화되어 있습니다");
+            int units=QuickTrade.units(shift,DynamicServer.num(target,"shiftBundles",QuickTrade.DEFAULT_SHIFT),DynamicServer.num(target,"maxUnits",64));
+            ServerEconomy.trade(player,p.name,targetIndex,action==QuickTrade.Action.BUY,units);
+            completed=true;
+            message="거래 완료";
+            amount=new ServerEconomy.Bank(player,ServerEconomy.mode(player, layout)).balance();
+            }
+        }catch(Exception ex){
+            message=completed?"거래 완료 · 잔액 조회 실패":Objects.toString(ex.getMessage(),"거래 실패");
+        }
+        String data=Double.toString(amount)+"\n"+dev.customgui.api.DynamicListApi.clean(message,160);
+        NET.send(PacketDistributor.PLAYER.with(()->player),new Packet(39,p.name,requestId,completed?1:0,data.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if(linkedCatalog){
+            var session=DynamicSessions.get(player.getUUID());
+            if(session!=null&&session.name.equals(p.name))try{DynamicServer.refresh(player,p.name,session,true);}catch(Exception ignored){}
+        }
+    }
+
     static void server(ServerPlayer s, Packet p) {
         try {
+            Path root = ServerEconomy.root(s);
             name(p.name);
-            if (p.kind == 34 || p.kind == 36) {
+            if(p.kind==38){
+                quickSlot(s,p);
+            } else if (p.kind == 34 || p.kind == 36) {
                 history(s,p);
             } else if (p.kind == 32) {
                 duplicate(s,p);
@@ -757,25 +895,32 @@ final class Sync {
             } else if (p.kind == 16) {
                 if (!s.hasPermissions(2))
                     throw new IOException("관리자 권한 필요");
-                HistoryStore.delete(ServerEconomy.ROOT,p.name);
+                HistoryStore.delete(root,p.name);
+                sharedChanged(s,p.name,false);
                 opened.values().removeIf(v -> v.startsWith(p.name + ":"));
                 NET.send(PacketDistributor.PLAYER.with(() -> s), new Packet(17, p.name, 0, 0, new byte[0]));
             } else if (p.kind == 14) {
-                if (!s.hasPermissions(2))
-                    throw new IOException("관리자 권한 필요");
+                if (!s.hasPermissions(2)) { saveResult(s,p.name,p.index,false,"관리자 권한 필요"); return; }
+                String expected = new String(p.data, java.nio.charset.StandardCharsets.UTF_8);
+                if (p.index <= 0 || !HistoryStore.validRevision(expected) || !HistoryStore.currentRevision(root,p.name).equals(expected)) {
+                    saveResult(s,p.name,p.index,false,"서버 GUI가 변경되었습니다 · 내 로컬 복사본은 유지됩니다");
+                    return;
+                }
+                if (uploads.containsKey(s.getUUID())) { saveResult(s,p.name,p.index,false,"이전 업로드 진행 중"); return; }
+                pendingSaves.put(s.getUUID(), new PendingSave(root,p.name,expected,System.nanoTime(),p.index));
                 IO.execute(() -> {
-                    try {
-                        NET.send(PacketDistributor.PLAYER.with(() -> s), new Packet(15, p.name, 0, 0, encode(inventory(ServerEconomy.ROOT))));
-                    } catch (Exception e) {
-                        NET.send(PacketDistributor.PLAYER.with(() -> s), new Packet(15, p.name, 0, 0, new byte[0]));
-                    }
+                    byte[] known;
+                    try { known = encode(inventory(root)); }
+                    catch (Exception e) { known = new byte[0]; }
+                    if (!s.hasDisconnected())
+                        NET.send(PacketDistributor.PLAYER.with(() -> s), new Packet(15, p.name, p.index, 0, known));
                 });
             } else if (p.kind == 11) {
                 if (!AddonModules.authorized(s.getUUID()))
                     return;
-                if (!Objects.equals(opened.get(s.getUUID()), revision(p.name)))
+                if (!Objects.equals(opened.get(s.getUUID()), revision(s, p.name)))
                     return;
-                var a = ServerEconomy.layout(p.name).getAsJsonArray("elements").get(p.index).getAsJsonObject();
+                var a = ServerEconomy.layout(s, p.name).getAsJsonArray("elements").get(p.index).getAsJsonObject();
                 var st = new ServerEconomy.Stock(p.name, a, s, 0);
                 int pl = a.has("personalLimit") ? a.get("personalLimit").getAsInt() : 0, gl = a.has("globalLimit") ? a.get("globalLimit").getAsInt() : 0;
                 String v = (pl > 0 ? Math.max(0, pl - st.count(st.player)) : - 1) + "," + (gl > 0 ? Math.max(0, gl - st.count("total")) : - 1);
@@ -788,7 +933,7 @@ final class Sync {
                 String id = new String(p.data, java.nio.charset.StandardCharsets.UTF_8);
                 if (!id.matches("[a-f0-9-]{36}") || (p.count != 1 && p.count != 2))
                     throw new IOException("재고 설정 오류");
-                var savedLayout = ServerEconomy.layout(p.name);
+                var savedLayout = ServerEconomy.layout(s, p.name);
                 boolean found = DynamicServer.products(savedLayout).stream().anyMatch(v -> v.money() && id.equals(v.stockId()));
                 for (var el : savedLayout.getAsJsonArray("elements")) {
                     var a = el.getAsJsonObject();
@@ -797,7 +942,7 @@ final class Sync {
                 }
                 if (!found)
                     throw new IOException("상품을 먼저 서버에 저장하세요");
-                Path f = ServerEconomy.ROOT.resolve("stock").resolve(p.name + "_" + id + ".json");
+                Path f = root.resolve("stock").resolve(p.name + "_" + id + ".json");
                 if (Files.exists(f)) {
                     var d = ServerEconomy.G.fromJson(Files.readString(f), com.google.gson.JsonObject.class);
                     if (p.count == 1)
@@ -820,8 +965,8 @@ final class Sync {
                 try {
                     if (p.kind == 8)
                         AddonModules.require(s.getUUID());
-                    var l = ServerEconomy.layout(p.name);
-                    if (!Objects.equals(opened.get(s.getUUID()), revision(p.name)))
+                    var l = ServerEconomy.layout(s, p.name);
+                    if (!Objects.equals(opened.get(s.getUUID()), revision(s, p.name)))
                         throw new IOException("GUI를 다시 열어주세요");
                     if (p.kind == 10) {
                         if (DynamicServer.isTemplateElement(l, p.index))
@@ -829,39 +974,52 @@ final class Sync {
                         ServerEconomy.trade(s, p.name, p.index, p.data.length == 1 && p.data[0] == 1, p.count);
                         completed = true;
                     }
-                    var bank = new ServerEconomy.Bank(s, ServerEconomy.mode(l));
+                    var bank = new ServerEconomy.Bank(s, ServerEconomy.mode(s, l));
                     reply(s, p.name, bank.balance(), p.kind == 10 ? "거래 완료" : "", p.kind, completed);
                 } catch (Exception ex) {
                     reply(s, p.name, Double.NaN, completed ? "거래 완료 · 잔액 조회 실패" : ex.getMessage(), p.kind, completed);
                 }
             } else if (p.kind == 1) {
-                if (!s.hasPermissions(2))
-                    throw new IOException("관리자 권한 필요");
+                if (!s.hasPermissions(2)) throw new IOException("관리자 권한 필요");
+                var id = s.getUUID();
+                var request = pendingSaves.get(id);
+                if (request == null || !request.name().equals(p.name) || !request.root().equals(root)
+                    || System.nanoTime() - request.time() > 600_000_000_000L)
+                    throw new IOException("저장 요청 만료 · GUI를 다시 열어주세요");
                 if (p.index == 0) {
-                    if (uploads.size() >= 8 && !uploads.containsKey(s.getUUID()))
-                        throw new IOException("전송 혼잡");
-                    drop(s.getUUID());
-                    uploads.put(s.getUUID(), new Transfer(p));
+                    if (uploads.size() >= 8 && !uploads.containsKey(id)) throw new IOException("전송 혼잡");
+                    Transfer old = uploads.remove(id);
+                    if (old != null) old.close();
+                    uploads.put(id, new Transfer(p));
                 }
-                var t = uploads.get(s.getUUID());
-                if (t == null)
-                    throw new IOException("전송 없음");
+                var t = uploads.get(id);
+                if (t == null) throw new IOException("전송 없음");
                 if (t.add(p)) {
-                    uploads.remove(s.getUUID());
+                    uploads.remove(id);
+                    pendingSaves.remove(id);
                     IO.execute(() -> {
                         try {
-                            unpack(ServerEconomy.ROOT, p.name, t.path, true);
-                            s.getServer().execute(() -> ServerEconomy.msg(s, "서버 저장 완료: " + p.name));
+                            if (s.hasDisconnected()) { t.close(); return; }
+                            var saved = unpack(request.root(), p.name, t.path, true, request.expected());
+                            String revision = HistoryStore.hash(saved.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            s.getServer().execute(() -> {
+                                saveResult(s,p.name,request.id(),true,revision);
+                                sharedChanged(s,p.name,true);
+                                if (!s.hasDisconnected()) ServerEconomy.msg(s,"서버 저장 완료: " + p.name);
+                            });
                         } catch (Exception e) {
                             t.close();
-                            s.getServer().execute(() -> ServerEconomy.msg(s, "저장 실패: " + e.getMessage()));
+                            s.getServer().execute(() -> {
+                                saveResult(s,p.name,request.id(),false,e.getMessage());
+                                if (!s.hasDisconnected()) ServerEconomy.msg(s,"저장 실패: " + e.getMessage());
+                            });
                         }
                     });
                 }
             } else if (p.kind == 4) {
                 if (!s.hasPermissions(2))
                     throw new IOException("관리자 권한 필요");
-                Path f = ServerEconomy.ROOT.resolve("layouts").resolve(p.name + ".json");
+                Path f = root.resolve("layouts").resolve(p.name + ".json");
                 if (!Files.exists(f))
                     NET.send(PacketDistributor.PLAYER.with(() -> s), new Packet(5, p.name, 0, 0, new byte[0]));
                 else
@@ -869,7 +1027,7 @@ final class Sync {
             } else if (p.kind == 6) {
                 if (!s.hasPermissions(2))
                     throw new IOException("관리자 권한 필요");
-                Path dir = ServerEconomy.ROOT.resolve("layouts");
+                Path dir = root.resolve("layouts");
                 Files.createDirectories(dir);
                 try (var files = Files.list(dir)) {
                     String list = files.filter(Files::isRegularFile).map(f -> f.getFileName().toString()).filter(f -> f.matches("[\\p{L}\\p{N}_-]{1,64}\\.json")).map(f -> f.substring(0,
@@ -884,7 +1042,10 @@ final class Sync {
                 openRuntime(s, p.name, decode(p.data));
             }
         } catch (Exception e) {
+            var pending = pendingSaves.get(s.getUUID());
             drop(s.getUUID());
+            if (p.kind == 14) saveResult(s,p.name,p.index,false,e.getMessage());
+            if (p.kind == 1 && pending != null) saveResult(s,p.name,pending.id(),false,e.getMessage());
             ServerEconomy.msg(s, "동기화 실패: " + e.getMessage());
         }
     }

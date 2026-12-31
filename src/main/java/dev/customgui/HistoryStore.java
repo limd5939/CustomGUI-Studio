@@ -96,6 +96,26 @@ final class HistoryStore {
                 Files.deleteIfExists(folder(root,name).resolve(entries.get(i).id().substring(4)));
         } catch (IOException ignored) { /* Retention is best effort; never discard a valid layout. */ }
     }
+    static synchronized String currentRevision(Path root, String name) throws IOException {
+        return hash(current(target(root,name)));
+    }
+    static boolean validRevision(String revision) {
+        return revision != null && (revision.equals("missing") || revision.matches("[a-f0-9]{64}"));
+    }
+    /** Compare-and-swap at commit time, including new GUI creation. Never overwrite a newer edit. */
+    static synchronized String publish(Path root, String name, byte[] next, String expected) throws IOException {
+        if (next == null || next.length > MAX_BYTES || !validRevision(expected)) throw new IOException("저장 요청 오류");
+        Path p = target(root,name);
+        byte[] previous = current(p);
+        if (!hash(previous).equals(expected))
+            throw new IOException("다른 작업자가 GUI를 변경했습니다. 서버 최신본을 다시 열거나 로컬 복사본을 다른 이름으로 저장하세요.");
+        if (!Arrays.equals(previous,next)) {
+            if (previous != null) snapshot(root,name,previous,"save");
+            write(p,next);
+            prune(root,name);
+        }
+        return hash(next);
+    }
     static synchronized boolean replace(Path root, String name, byte[] next, String expected) throws IOException {
         if (next == null || next.length > MAX_BYTES) throw new IOException("GUI 크기 초과");
         Path p = target(root,name);

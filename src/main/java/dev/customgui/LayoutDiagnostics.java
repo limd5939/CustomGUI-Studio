@@ -37,6 +37,18 @@ final class LayoutDiagnostics {
             templates.put(a,cards);templateMembers.addAll(cards);
         }
         var quests=QuestCatalog.sanitize(l.quests);
+        var products=ShopCatalog.sanitize(l.shopProducts);
+        if(l.shopProducts!=null && products.size()!=l.shopProducts.size())
+            issues.add(new Issue("상점 상품","유효하지 않거나 중복된 상품 ID"));
+        if(!products.isEmpty()&&!l.elements.stream().anyMatch(a->a!=null&&"scroll".equals(a.type)&&ShopCatalog.SOURCE.equals(a.dynamicSource)&&a.dynamicClickable))
+            issues.add(new Issue("상점 상품","클릭 가능한 상점 목록 연결 없음"));
+        for(var product:products){
+            if(product.directTrade()&&"거래 비활성".equals(QuickTrade.hint(product.buys(),product.sells(),product.quickMode())))
+                issues.add(new Issue("상점 · "+product.title(),"즉시 거래 방향 비활성화"));
+            var id=net.minecraft.resources.ResourceLocation.tryParse(product.itemId());
+            if(id==null||!net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(id))
+                issues.add(new Issue("상점 · "+product.title(),"등록되지 않은 아이템 ID"));
+        }
         var defaults=GuiVariables.sanitize(l.variableDefaults);
         if(l.variableDefaults==null||!defaults.equals(l.variableDefaults))issues.add(new Issue("GUI 변수","변수 이름 / 초기값 / 개수 오류"));
         Set<String> assets=new HashSet<>();
@@ -50,6 +62,16 @@ final class LayoutDiagnostics {
             var a=l.elements.get(i);
             if(a==null){issues.add(new Issue("요소 "+(i+1),"빈 요소 데이터"));continue;}
             String label="#"+(i+1)+" · "+(a.layerName==null||a.layerName.isBlank()?a.type:a.layerName);
+            if(a.directTrade&&("slot".equals(a.type)||"button".equals(a.type))){
+                Element target="slot".equals(a.type)?a:Studio.quickTarget(l,a);
+                var product="button".equals(a.type)?ShopCatalog.find(l.shopProducts,a.quickCatalogId):null;
+                if(target==null&&product==null)issues.add(new Issue(label,"즉시 거래 연결 상품 없음 또는 중복"));
+                else if("거래 비활성".equals(QuickTrade.hint(product!=null?product.buys():target.buy,product!=null?product.sells():target.sell,a.quickMode)))
+                    issues.add(new Issue(label,"즉시 거래 방향 비활성화"));
+                if(templateMembers.contains(a)||a.page<0)issues.add(new Issue(label,"즉시 거래는 메인 GUI 요소만 지원"));
+                if(a.clickEvents!=null&&!a.clickEvents.isEmpty() || a.inputControl!=null || a.targetPage!=0 || a.command!=null&&!a.command.isBlank() || "button".equals(a.type)&&Studio.mediaButton(a))
+                    issues.add(new Issue(label,"즉시 거래는 기존 명령어 / 클릭 동작보다 우선합니다"));
+            }
             if(a.w<=0||a.h<=0||a.w>4096||a.h>4096)issues.add(new Issue(label,"크기 범위 확인"));
             if(a.page>l.pages||a.targetPage>l.pages||a.targetPage< -2)issues.add(new Issue(label,"페이지 연결 확인"));
             if(a.mediaId==null||a.mediaId.isBlank()||!ids.add(a.mediaId))issues.add(new Issue(label,"요소 ID 누락 또는 중복"));
@@ -92,6 +114,7 @@ final class LayoutDiagnostics {
             catch(RuntimeException e){issues.add(new Issue(label,"미디어 설정 오류"));}
             if(issues.size()>=200){issues.add(new Issue("검사 한도","200개 이상 · 앞의 문제부터 수정"));break;}
         }
+        if(issues.size()>201)return List.copyOf(issues.subList(0,201));
         return List.copyOf(issues);
     }
 }

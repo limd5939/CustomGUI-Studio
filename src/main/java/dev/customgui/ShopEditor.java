@@ -16,6 +16,9 @@ final class ShopEditor extends ScaledScreen {
     String id = "", title = "", item = "", quantity = "1", price = "1", side = "buy", status = "";
     String currency = "emerald", buyPrice = "100", sellPrice = "50", maxUnits = "64", personal = "0", global = "0";
     String currencyName = "", detailFormat = "";
+    boolean directTrade;
+    String quickMode = "split", quickTip = "";
+    int shiftBundles = QuickTrade.DEFAULT_SHIFT;
     ShopCatalog.Product original;
 
     ShopEditor(AddonCenter parent) {
@@ -49,6 +52,9 @@ final class ShopEditor extends ScaledScreen {
         global = Integer.toString(p.globalLimit());
         currencyName = p.currencyName();
         detailFormat = p.detailFormat();
+        directTrade = p.directTrade();
+        quickMode = p.quickMode();
+        quickTip=p.quickTip();shiftBundles=p.shiftBundles();
     }
 
     void newDraft() {
@@ -60,7 +66,7 @@ final class ShopEditor extends ScaledScreen {
         price = "1";
         side = "buy";
         currency = "emerald"; buyPrice = "100"; sellPrice = "50"; maxUnits = "64"; personal = "0"; global = "0";
-        currencyName = ""; detailFormat = "";
+        currencyName = ""; detailFormat = ""; directTrade = false; quickMode = "split"; quickTip="";shiftBundles=QuickTrade.DEFAULT_SHIFT;
     }
 
     boolean money() { return !"emerald".equals(currency); }
@@ -68,10 +74,10 @@ final class ShopEditor extends ScaledScreen {
     boolean changed() {
         if (original == null)
             return !title.isBlank() || !item.equals("minecraft:apple") || !quantity.equals("1") || !price.equals("1")
-                || !side.equals("buy") || !currency.equals("emerald") || !currencyName.isEmpty() || !detailFormat.isEmpty();
+                || directTrade || shiftBundles!=QuickTrade.DEFAULT_SHIFT || !quickTip.isBlank() || !side.equals("buy") || !currency.equals("emerald") || !currencyName.isEmpty() || !detailFormat.isEmpty();
         return !Objects.equals(title, original.title()) || !Objects.equals(item, original.itemId())
             || !quantity.equals("" + original.quantity()) || !side.equals(original.side()) || !currency.equals(original.currency())
-            || !currencyName.equals(original.currencyName()) || !detailFormat.equals(original.detailFormat())
+            || directTrade != original.directTrade() || !quickMode.equals(original.quickMode()) || shiftBundles!=original.shiftBundles() || !quickTip.equals(original.quickTip()) || !currencyName.equals(original.currencyName()) || !detailFormat.equals(original.detailFormat())
             || (money() ? !buyPrice.equals("" + original.buyPrice()) || !sellPrice.equals("" + original.sellPrice())
                 || !maxUnits.equals("" + original.maxUnits()) || !personal.equals("" + original.personalLimit()) || !global.equals("" + original.globalLimit())
                 : !price.equals("" + original.price()));
@@ -127,8 +133,12 @@ final class ShopEditor extends ScaledScreen {
             var p = new ShopCatalog.Product(id, name, key, Integer.parseInt(quantity), money() ? 1 : Integer.parseInt(price), side, currency,
                 money() ? Long.parseLong(buyPrice) : 100, money() ? Long.parseLong(sellPrice) : 50,
                 money() ? Integer.parseInt(maxUnits) : 1, money() ? Integer.parseInt(personal) : 0, money() ? Integer.parseInt(global) : 0,
-                currencyName, detailFormat);
+                currencyName, detailFormat, directTrade, quickMode,shiftBundles,quickTip);
             var rid = ResourceLocation.tryParse(key);
+            if (p.directTrade() && QuickTrade.hint(p.buys(),p.sells(),p.quickMode()).equals("거래 비활성")) {
+                status = "즉시 거래 방식과 구매/판매 방향을 확인하세요.";
+                return;
+            }
             if (!ShopCatalog.valid(p) || rid == null || !BuiltInRegistries.ITEM.containsKey(rid)) {
                 status = money() ? "이름 / 아이템 / 가격 0~10억 / 최대 묶음 1~4096 확인" : "이름 / 바닐라 아이템 / 수량 1~64 / 가격 1~4096 확인";
                 return;
@@ -184,7 +194,7 @@ final class ShopEditor extends ScaledScreen {
         return (width - pw()) / 2;
     }
 
-    int ph() { return money() ? 364 : 278; }
+    int ph() { return money() ? 388 : 302; }
 
     int py() { return Math.max(3, (height - ph()) / 2); }
 
@@ -253,7 +263,14 @@ final class ShopEditor extends ScaledScreen {
             field("거래 수량", quantity, x, y + 151, half, 2, v -> quantity = v);
             field("에메랄드 가격", price, x + half + 4, y + 151, half, 4, v -> price = v);
         }
-        int actions = money() ? 267 : 181;
+        int modeY=money() ? 267 : 181;
+        btn("클릭: " + (directTrade ? QuickTrade.label(true,quickMode) : money() ? "거래창 열기" : "기본 교환") + "  ▾", x, y + modeY, w, () -> {
+            var labels = new ArrayList<>(QuickTrade.LABELS);
+            if(!money())labels.set(0,"기본 교환 (좌클릭)");
+            minecraft.setScreen(new ChoiceMenu(this, "상품 클릭 방식", labels,
+                QuickTrade.index(directTrade,quickMode), i -> {directTrade=i!=0;quickMode=QuickTrade.directMode(QuickTrade.MODES.get(i));}));
+        });
+        int actions = modeY + 24;
         btn("적용", x, y + actions, third, this::save);
         btn("되돌리기", x + third + 4, y + actions, third, () -> {
             if (original == null)
@@ -271,7 +288,9 @@ final class ShopEditor extends ScaledScreen {
                 minecraft.setScreen(this);
             }, Component.literal("상품 삭제"), Component.literal("선택 상품을 이 GUI에서 삭제할까요?")));
         });
-        btn("상품 표시 문구 설정", x, y + actions + 24, w, () -> minecraft.setScreen(new ShopTextEditor(this)));
+        btn("상품 표시 문구", x, y + actions + 24, half, () -> minecraft.setScreen(new ShopTextEditor(this)));
+        btn("Shift / 툴팁",x+half+4,y+actions+24,half,()->minecraft.setScreen(new QuickTradeSettingsScreen(this,shiftBundles,quickTip,true,
+            (units,tip)->{shiftBundles=units;quickTip=tip;status="설정 완료 · 상품 적용 필요";})));
         btn("+ 새 상품", x, y + ph() - 23, half, () -> {
             if (changed()) {
                 status = "먼저 적용하거나 되돌리세요.";
